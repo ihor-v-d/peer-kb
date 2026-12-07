@@ -3,10 +3,9 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { execute } from './connection.js'
 import { Failure, parse, type Request } from './args.js'
 import { invitation } from './invite.js'
-import { Archive, snapshot, saveSnapshot } from './msgvault.js'
+import { Archive, snapshot, saveSnapshot, type Snapshot } from './msgvault.js'
 import { Terminal, Navigation, type Row } from './terminal.js'
 
 type Vault = { vaultId: string; name: string }
@@ -100,20 +99,10 @@ async function copy(text: string) {
   return false
 }
 
-export async function browser(root: string) {
-  const ui = new Terminal()
-  const request = <T>(req: Request) => execute(root, req, true) as Promise<T>
+export async function browser(root: string, dispatch: (req: Request) => Promise<unknown>, signal?: AbortSignal) {
+  const ui = new Terminal(signal)
+  const request = <T>(req: Request) => dispatch(req) as Promise<T>
   const cmd = <T>(...args: string[]) => request<T>(parse(['--profile', root, '--json', ...args]).req)
-  const add = (file: string, id: string | undefined, vault: string) =>
-    request<Doc>({
-      command: 'add',
-      file,
-      project: vault,
-      requestId: id,
-      confirmed: true,
-      settleIndex: true,
-      limit: 5
-    })
   let notice = ''
   async function copyView(title: string, value: string, explanation: string, timeout = 0) {
     if (await ui.view(title, explanation + '\n\n' + value, { key: 'c', label: 'Copy' }, timeout)) {
@@ -137,17 +126,18 @@ export async function browser(root: string) {
       notice = 'Saved ' + target
     }
   }
-  async function addSelection(vault: Vault) {
-    const file = droppedPath(await ui.ask('Path to the file or folder to add'))
+  async function addSelection(vault: Vault, file: string, messages?: Snapshot) {
     ui.busy('Checking files…')
-    const req = { command: 'add', file, project: vault.vaultId, limit: 5 }
+    const req = { command: 'add', file, project: vault.vaultId, requestId: messages?.requestId, limit: 5 }
     const plan = await request<Selection>({ ...req, preview: true })
     const folder = plan.kind === 'folder'
     const count = plan.files.length
     const skipped = plan.skipped.map((s) => s.name + ' · ' + s.reason)
     const summary = count + (count === 1 ? ' file' : ' files')
     const { selectedBytes, usedBytes, capBytes, proposedBytes } = plan.capacity
-    const parts = folder ? [plan.name, ...plan.files.map((f) => f.name + ' · ' + size(f.bytes))] : [file]
+    const parts = folder
+      ? [plan.name, ...plan.files.map((f) => f.name + ' · ' + size(f.bytes))]
+      : [messages?.text ?? file]
     const available = size(Math.max(0, capBytes - usedBytes))
     parts.unshift(size(selectedBytes) + ' selected · ' + available + ' available', '')
     if (proposedBytes)
@@ -157,8 +147,14 @@ export async function browser(root: string) {
       await ui.view('No files to add', parts.join('\n') + (skipped.length ? '' : '\nThis folder is empty.'))
       return
     }
-    const title = 'Share ' + (folder ? summary : 'this file') + ' with ' + vault.name + '?'
-    const action = { key: 's', label: proposedBytes ? 'Review capacity increase' : 'Save to this vault' }
+    const title = messages
+      ? messages.count + (messages.count === 1 ? ' message → ' : ' messages → ') + vault.name
+      : 'Share ' + (folder ? summary : 'this file') + ' with ' + vault.name + '?'
+    const action = {
+      key: 's',
+      label: proposedBytes ? 'Review capacity increase' : 'Save to this vault',
+      confirm: true
+    }
     if (!(await ui.view(title, parts.join('\n'), action))) return
     if (proposedBytes) {
       const body = [
@@ -167,7 +163,8 @@ export async function browser(root: string) {
         'New limit      ' + limitSize(proposedBytes), '',
         'This changes the storage limit for everyone in this vault.'
       ].join('\n')
-      if (!(await ui.view('Raise the vault limit?', body, { key: 'r', label: 'Raise limit and save' }))) return
+      const raise = { key: 'r', label: 'Raise limit and save', confirm: true }
+      if (!(await ui.view('Raise the vault limit?', body, raise))) return
     }
     ui.busy('Saving and indexing ' + summary + '…')
     const result = await request<FolderResult | Doc>({
@@ -193,7 +190,7 @@ export async function browser(root: string) {
           notice + ' · ' + issues.length + ' need attention',
           issues.map((f) => f.name + ' · ' + f.reason).join('\n')
         )
-    } else notice = 'Added ' + result.name + ' · ' + indexLabel(result)
+    } else notice = messages ? 'Saved ' + result.name : 'Added ' + result.name + ' · ' + indexLabel(result)
   }
   async function history(vault: Vault) {
     const home = await ui.ask('Local MsgVault archive directory', {
@@ -234,16 +231,7 @@ export async function browser(root: string) {
       range === 'dates' ? await ui.ask('Through local date · YYYY-MM-DD or blank', { optional: true }) : ''
     ui.busy('Preparing the preview…')
     const item = await snapshot(archive, account, thread, start, end)
-    if (
-      await ui.view(item.count + ' messages → ' + vault.name, item.text, {
-        key: 's',
-        label: 'Save to this vault'
-      })
-    ) {
-      ui.busy('Saving and indexing the reviewed messages…')
-      await saveSnapshot(item, (file, id) => add(file, id, vault.vaultId))
-      notice = 'Saved ' + item.name
-    }
+    await saveSnapshot(item, (file) => addSelection(vault, file, item))
   }
   let palette = false
   try {
@@ -274,7 +262,7 @@ export async function browser(root: string) {
           rows.unshift({
             id: 'pending:' + p.vaultId,
             label: p.memberCode
-              ? 'Waiting for owner approval · show member code'
+              ? 'Waiting for vault approval · show member code'
               : 'Connecting to the inviting peer…',
             detail: p.vaultId.slice(0, 8)
           })
@@ -337,7 +325,7 @@ export async function browser(root: string) {
                 await copyView(
                   'Your member code',
                   p.memberCode,
-                  'Send this code to the owner. This vault will open after approval.',
+                  'Give this code to any current member of this vault. They can approve your access.',
                   2500
                 )
                 break
@@ -357,26 +345,30 @@ export async function browser(root: string) {
         }
         if (!current) continue
         const vault = current.vaultId
-        if (action === 'add') await addSelection(current)
-        else if (action === 'import msgvault') await history(current)
+        if (action === 'add') {
+          const file = droppedPath(await ui.ask('Path to the file or folder to add'))
+          await addSelection(current, file)
+        } else if (action === 'import msgvault') await history(current)
         else if (action === 'share') {
           const what = await ui.menu('Share ' + current.name, [
-            { id: 'invite', label: 'Create an invitation' },
-            { id: 'approve', label: 'Approve a member code' }
+            { id: 'invite', label: 'Create an invitation', detail: 'Workspace administrators' },
+            { id: 'approve', label: 'Approve a member code', detail: 'Any member of this vault' }
           ])
           if (what === 'invite') {
             const { invite } = await cmd<{ invite: string }>('share', '--vault', vault)
             await copyView(
               'Private vault invite',
               invite,
-              'Send privately to your guest. Ask them for their member code and approve it here.'
+              'Send this invitation privately. After your guest joins the workspace, ' +
+                'any member of this vault can approve their member code.'
             )
           } else {
-            const code = await ui.ask('Paste the member code from your guest')
+            const code = await ui.ask('Paste the workspace member’s code for this vault')
             if (
               await ui.view('Give this person access to ' + current.name + '?', code, {
                 key: 'a',
-                label: 'Approve access'
+                label: 'Approve access',
+                confirm: true
               })
             ) {
               await cmd('approve', code, '--vault', vault)

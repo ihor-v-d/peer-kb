@@ -15,12 +15,42 @@ REPO = Path(__file__).resolve().parents[1]
 CLI = REPO / 'bin' / 'peer-kb.js'
 
 
+def msgvault_fixture(directory):
+    archive = Path(directory) / 'archive'
+    archive.mkdir()
+    (archive / 'config.toml').touch()
+    program = Path(directory) / 'msgvault'
+    program.write_text('#!/bin/sh\nwhile [ -f "$2/hold-$4" ]; do sleep 0.05; done\nexec cat "$2/$4.json"\n')
+    program.chmod(0o700)
+
+    def reply(command, response):
+        (archive / (command + '.json')).write_text(json.dumps(response))
+
+    reply('list-accounts', [{'id': 1, 'identifier': 'relay', 'type': 'chat'}])
+    reply('find-chat', {'results': [{'source_id': 1, 'conversation_id': 2, 'message_id': 3,
+                                     'source_conversation_id': 'team', 'title': 'Handover'}], 'has_more': False})
+
+    def set_message(body):
+        reply('show-thread', {'conversation_id': 2, 'offset': 0, 'total': 1, 'has_more': False,
+                              'messages': [{'id': 3, 'conversation_id': 2, 'source_conversation_id': 'team',
+                                            'sent_at': '2025-06-03T12:00:00Z', 'body_text': body}]})
+
+    return archive, set_message
+
+
 def exercise(directory):
     profile = Path(directory) / 'profile'
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 90, 0, 0))
+    environment = os.environ.copy()
+    server = None
+
     def launch():
-        return subprocess.Popen(['node', CLI, '--profile', profile], stdin=slave, stdout=slave, stderr=slave)
+        return subprocess.Popen(['node', CLI, '--profile', profile], env=environment,
+                                stdin=slave, stdout=slave, stderr=slave)
+
+    def files():
+        return json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
 
     child = launch()
     buffer = b''
@@ -38,6 +68,16 @@ def exercise(directory):
     def keys(text):
         os.write(master, text.encode())
 
+    def still_waiting(action):
+        see(action)
+        keys(' ')
+        see(action, timeout=5)
+
+    def quit_browser():
+        keys('q')
+        see('\x1b[?1049l')
+        assert child.wait(timeout=45) == 0
+
     try:
         see('Create a vault')
         keys('\r')
@@ -50,16 +90,16 @@ def exercise(directory):
         see('Path to the file')
         source = Path(directory) / 'field-note.md'
         source.write_text('The reference sample is blue quartz.')
-        keys(str(source) + '\r')
-        see('Save to this vault')
+        keys(str(source) + '\rs')
+        still_waiting('Save to this vault')
+        assert not files()['documents']
         keys('s')
         see('Added field-note.md', timeout=180)
         keys('\r')
         see('The reference sample is blue quartz.')
         keys('\r')
         see('Commands')
-        result = subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json'])
-        assert json.loads(result)['documents'][0]['name'] == source.name
+        assert files()['documents'][0]['name'] == source.name
         folder = Path(directory) / 'Field kit'
         (folder / 'crew').mkdir(parents=True)
         (folder / 'crew' / 'log.md').write_text('The relay station is in Maynooth.')
@@ -76,8 +116,7 @@ def exercise(directory):
         see('Unsupported by QVAC Core')
         keys('\x1b')
         see('Commands')
-        result = subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json'])
-        assert len(json.loads(result)['documents']) == 1
+        assert len(files()['documents']) == 1
         drop_folder(escaped, 'Field kit/crew/log.md')
         keys('s')
         see('1 file in vault', timeout=180)
@@ -88,8 +127,7 @@ def exercise(directory):
         drop_folder('"' + str(other) + '"', 'Night shift/crew/log.md')
         keys('s')
         see('1 file in vault', timeout=180)
-        result = subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json'])
-        docs = json.loads(result)['documents']
+        docs = files()['documents']
         assert {d['name'] for d in docs} == {source.name, 'Field kit/crew/log.md', 'Night shift/crew/log.md'}
         assert len({d['sourceId'] for d in docs}) == 3
         assert all(d['indexing'] == 'ready' for d in docs)
@@ -115,18 +153,33 @@ def exercise(directory):
         see('Files · 3')
         keys('/files\r')
         see('Files · 3')
-        keys('q')
-        see('\x1b[?1049l')
-        assert child.wait(timeout=45) == 0
+        keys('/share\r')
+        see('Workspace administrators')
+        see('Any member of this vault')
+        keys('\x1b[B\r')
+        see('Paste the workspace member')
+        keys('unapproved-code\ra')
+        still_waiting('Approve access')
+        keys('\x1b')
+        see('Files · 3')
+        quit_browser()
         assert not (profile / 'endpoint.json').exists()
 
-        used = json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))['usedBytes']
+        used = files()['usedBytes']
         vault = next(v for v in listing['vaults'] if v['name'] == 'Field notes')
-        subprocess.run(['node', REPO / 'native/node_modules/bare-runtime/bin/bare',
-                        REPO / 'test/set-cap-fixture.mjs', profile, vault['vaultId'], str(used + 1)], check=True)
+        def set_cap(amount):
+            subprocess.run(['node', REPO / 'native/node_modules/bare-runtime/bin/bare',
+                            REPO / 'test/set-cap-fixture.mjs', profile, vault['vaultId'], str(amount)], check=True)
+
+        set_cap(used + 1)
         overflow = Path(directory) / 'Extra notes'
         overflow.mkdir()
         (overflow / 'late.md').write_text('The evening dispatch leaves at nine.')
+        archive, set_message = msgvault_fixture(directory)
+        original = 'Leave the blue notebook at the relay desk.'
+        set_message(original)
+        environment.update(TMPDIR=directory, MSGVAULT_HOME=str(archive),
+                           PATH=directory + os.pathsep + environment['PATH'])
         buffer = b''
         child = launch()
         see('Files · 3')
@@ -138,27 +191,121 @@ def exercise(directory):
             see('Vault limit would increase')
             see('to 1 MiB.')
             see('Review capacity increase')
-            keys('s')
+            keys('sr')
             see('Raise the vault limit?')
-            see('Raise limit and save')
+            still_waiting('Raise limit and save')
 
         review_increase()
         keys('\x1b')
         see('Files · 3')
-        cancelled = json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
+        cancelled = files()
         assert cancelled['capBytes'] == used + 1 and len(cancelled['documents']) == 3
+
+        def review_history(action):
+            keys('/import msgvault\r')
+            see('Local MsgVault archive directory')
+            keys('\r')
+            see('Choose an archive source')
+            keys('\r')
+            see('Find a conversation')
+            keys('\r')
+            see('Chat name or participant')
+            keys('Handover\r')
+            see('Choose a thread')
+            keys('\r')
+            see('Which messages?')
+            hold = archive / 'hold-show-thread'
+            hold.touch()
+            keys('\r')
+            see('Preparing the preview')
+            keys('s')
+            hold.unlink()
+            see('1 message → Field notes')
+            see(original)
+            still_waiting(action)
+            staged, = Path(directory).glob('peer-kb-import-*/*.md')
+            assert staged.stat().st_mode & 0o077 == 0 and staged.parent.stat().st_mode & 0o077 == 0
+            return staged
+
+        staged = review_history('Review capacity increase')
+        keys('s')
+        see('Raise limit and save')
+        keys('\x1b')
+        see('Files · 3')
+        after_cancel = files()
+        assert not staged.parent.exists() and after_cancel['capBytes'] == used + 1
+        assert {d['sourceId'] for d in after_cancel['documents']} == {d['sourceId'] for d in docs}
+
+        staged = review_history('Review capacity increase')
+        reviewed = staged.read_bytes()
+        keys('s')
+        see('Raise limit and save')
+        set_message('The archive changed after review.')
+        keys('r')
+        see('Saved Handover-', timeout=180)
+        saved = files()
+        assert not staged.parent.exists() and saved['capBytes'] == 2 ** 20 and len(saved['documents']) == 4
+        imported = next(d for d in saved['documents'] if d['name'] == staged.name)
+        target = Path(directory) / 'exported-history.md'
+        subprocess.run(['node', CLI, '--profile', profile, 'read', imported['sourceId'], '--output', target],
+                       check=True, stdout=subprocess.DEVNULL)
+        assert original.encode() in reviewed and target.read_bytes() == reviewed
+        quit_browser()
+
+        set_cap(saved['usedBytes'])
+        set_message(original)
+        server = subprocess.Popen(['node', CLI, '--profile', profile, 'serve', '--json'], env=environment,
+                                  stdout=subprocess.PIPE)
+        assert select.select([server.stdout], [], [], 35)[0] and json.loads(server.stdout.readline())['serving']
+        buffer = b''
+        child = launch()
+        see('Files · 4')
+        staged = review_history('Save to this vault')
+        assert staged.read_bytes() == reviewed
+        keys('s')
+        see('Saved Handover-', timeout=180)
+        retried = files()
+        assert not staged.parent.exists() and retried['capBytes'] == saved['usedBytes']
+        assert {d['sourceId'] for d in retried['documents']} == {d['sourceId'] for d in saved['documents']}
+
         review_increase()
         keys('r')
         see('1 file in vault', timeout=180)
-        saved = json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
-        assert saved['capBytes'] == 2 ** 20 and len(saved['documents']) == 4
-        keys('q')
-        see('\x1b[?1049l')
-        assert child.wait(timeout=45) == 0
+        saved = files()
+        assert saved['capBytes'] == 2 ** 20 and len(saved['documents']) == 5
+        quit_browser()
+        assert server.poll() is None
+
+        buffer = b''
+        child = launch()
+        see('Files · 5')
+        endpoint = profile / 'endpoint.json'
+        old_token = json.loads(endpoint.read_text())['token']
+        server.terminate()
+        assert server.wait(timeout=45) == 0
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            assert child.poll() is None, 'The attached browser exited when its owner stopped'
+            try:
+                if json.loads(endpoint.read_text())['token'] != old_token:
+                    break
+            except FileNotFoundError:
+                pass
+            time.sleep(0.05)
+        else:
+            raise AssertionError('The idle browser did not take ownership of the profile')
+        assert len(files()['documents']) == 5
+        keys('/files\r')
+        see('Files · 5')
+        quit_browser()
+        assert not endpoint.exists()
     finally:
         if child.poll() is None:
             child.terminate()
             child.wait(timeout=45)
+        if server is not None and server.poll() is None:
+            server.terminate()
+            server.wait(timeout=45)
         os.close(slave)
         os.close(master)
 
@@ -166,4 +313,4 @@ def exercise(directory):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='peer-kb-terminal-') as tmp:
         exercise(tmp)
-    print('Terminal onboarding, folder drops, cancel/save, search with citation, vault switching, browsing and capacity confirmation passed.')
+    print('Terminal onboarding, navigation, fresh confirmations, folder and MsgVault imports, capacity, and attached browser checks passed.')

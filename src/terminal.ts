@@ -31,7 +31,9 @@ export class Terminal {
     this.quitting = true
     this.cancel?.(new Navigation('quit'))
   }
-  constructor() {
+  constructor(private signal?: AbortSignal) {
+    this.quitting = !!signal?.aborted
+    signal?.addEventListener('abort', this.stop, { once: true })
     emitKeypressEvents(process.stdin)
     process.stdin.setRawMode(true).resume().on('keypress', this.press).on('end', this.stop)
     process.stdout.on('resize', this.resize)
@@ -40,6 +42,7 @@ export class Terminal {
     process.stdout.write('\x1b[?1049h\x1b[?25l')
   }
   close() {
+    this.signal?.removeEventListener('abort', this.stop)
     process.stdin.off('keypress', this.press).off('end', this.stop).setRawMode(this.previouslyRaw).pause()
     process.stdout.off('resize', this.resize)
     process.off('SIGTERM', this.stop).off('SIGINT', this.stop)
@@ -71,7 +74,8 @@ export class Terminal {
   private async input<T>(
     paint: () => void,
     handle: (s: Stroke, done: (v: T) => void) => void,
-    timeout = 0
+    timeout = 0,
+    requireFreshInput = false
   ): Promise<T> {
     if (this.quitting) throw new Navigation('quit')
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -79,17 +83,14 @@ export class Terminal {
     try {
       return await new Promise<T>((resolve, reject) => {
         this.cancel = reject
-        let settled = false
         const done = (v: T) => {
-          settled = true
           this.key = undefined
           resolve(v)
         }
         this.redraw = paint
+        paint()
         this.key = (s) => {
-          if (settled) return
           if (s.key.name === 'escape') {
-            settled = true
             this.key = undefined
             reject(new Navigation('back'))
             return
@@ -97,20 +98,20 @@ export class Terminal {
           try {
             handle(s, done)
           } catch (e) {
-            settled = true
             this.key = undefined
             reject(e)
             return
           }
-          if (!settled && !repaint)
+          if (this.key && !repaint)
             repaint = setImmediate(() => {
               repaint = undefined
               paint()
             })
         }
-        paint()
         const backlog = this.queued.splice(0)
-        for (const stroke of backlog) this.press(stroke.text, stroke.key)
+        if (!requireFreshInput) {
+          for (const stroke of backlog) this.press(stroke.text, stroke.key)
+        }
         if (timeout) {
           timer = setTimeout(() => reject(new Navigation('refresh')), timeout)
           timer.unref()
@@ -196,7 +197,12 @@ export class Terminal {
       }
     )
   }
-  async view(title: string, body: string, action?: { key: string; label: string }, timeout = 0) {
+  async view(
+    title: string,
+    body: string,
+    action?: { key: string; label: string; confirm?: boolean },
+    timeout = 0
+  ) {
     let top = 0,
       lines: string[] = [],
       lastWidth = -1
@@ -230,7 +236,8 @@ export class Terminal {
         else if (key.name === 'end') top = lines.length
         else if (key.name === 'return' || text === 'q') done(false)
       },
-      timeout
+      timeout,
+      action?.confirm
     )
   }
 }

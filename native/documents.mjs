@@ -149,7 +149,7 @@ function proposedCap(usedBytes, capBytes, newBytes) {
   return newBytes > Math.max(0, capBytes - usedBytes) ? Math.ceil((usedBytes + newBytes) / mib) * mib : null
 }
 
-async function importCapacity(plan, args, state, vault, live) {
+async function importCapacity(plan, args, state, vault, live, input) {
   const { projectId, entries, usedBytes, capBytes } = vault
   const selectedBytes = plan.files.reduce((sum, item) => sum + item.bytes, 0)
   let newBytes = selectedBytes
@@ -159,14 +159,14 @@ async function importCapacity(plan, args, state, vault, live) {
     for (const item of plan.files) {
       if (!args.requestId && !names.has(item.name)) continue
       // Only a live receipt for this input can save space. Other peers may have files with the same name.
-      const digest = args.requestId ? undefined : (await stageInput(item)).digest
+      const digest = args.requestId ? undefined : (await input(item)).digest
       const ticket = importTicket(folder, item.name, args.requestId, digest)
       const old = state.requests[requestKey(projectId, ticket)]
       if (!old) continue
       const alreadySaved = live.has(old.fileId)
       const conflict =
         !alreadySaved && args.requestId &&
-        (old.name !== item.name || old.digest !== (await stageInput(item)).digest)
+        (old.name !== item.name || old.digest !== (await input(item)).digest)
       if (alreadySaved || conflict) newBytes -= item.bytes
     }
   }
@@ -184,12 +184,13 @@ export async function add(host, context, args, state, save) {
   const { projectId, entries } = vault
   if (!args.preview && !args.confirmed && !state.allowed?.includes(projectId))
     throw new Fail('ADD_DISABLED', 'Enable agent imports in this vault with allow-add.')
-  const plan = planImport(args.file, path.dirname(host.staged))
+  const plan = args.prepared || planImport(args.file, path.dirname(host.staged))
+  const input = args.prepared ? (item, target) => host.receiveInput(item.index, !!target) : stageInput
   const review = hash([projectId, plan.review])
   if (args.review && args.review !== review)
     throw new Fail('SELECTION_CHANGED', 'The selected files changed. Review them again before saving.')
   const existing = new Set(entries.map((row) => row.knowledge.id))
-  const { newBytes, ...capacity } = await importCapacity(plan, args, state, vault, existing)
+  const { newBytes, ...capacity } = await importCapacity(plan, args, state, vault, existing, input)
   if (args.preview)
     return {
       kind: plan.kind,
@@ -222,9 +223,9 @@ export async function add(host, context, args, state, save) {
     failed = []
   for (const item of plan.files) {
     try {
-      receipts.push(await addFile(host, projectId, item, folder, args.requestId, existing, state, save))
+      receipts.push(await addFile(host, projectId, item, folder, args.requestId, existing, state, save, input))
     } catch (e) {
-      if (!folder) throw e
+      if (!folder || e.code === 'CONNECTION_LOST') throw e
       failed.push({ name: item.name, reason: e.message })
     }
   }
@@ -250,11 +251,11 @@ export async function add(host, context, args, state, save) {
     : documents[0]
 }
 
-async function addFile(host, projectId, item, folder, requestId, existing, state, save) {
+async function addFile(host, projectId, item, folder, requestId, existing, state, save, input) {
   const { name } = item
   try {
     // Both the receipt digest and Core's upload must refer to the same immutable bytes.
-    const { digest, size } = await stageInput(item, host.staged)
+    const { digest, size } = await input(item, host.staged)
     const ticket = importTicket(folder, name, requestId, digest) || crypto.randomUUID()
     const key = requestKey(projectId, ticket)
     const old = state.requests?.[key]

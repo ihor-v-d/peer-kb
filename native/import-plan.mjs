@@ -1,6 +1,6 @@
-import fs from 'bare-fs'
-import path from 'bare-path'
-import crypto from 'bare-crypto'
+import fs from '#fs'
+import path from '#path'
+import crypto from '#crypto'
 import b4a from 'b4a'
 import { MAX_KNOWLEDGE_BYTES } from '@qvac/core/rag/limits'
 import { isSupportedRagDocument } from 'rag-extract'
@@ -19,7 +19,7 @@ const mimeTypes = {
 }
 
 export const mimeFor = (name) => mimeTypes[path.extname(name).toLowerCase()] || 'application/octet-stream'
-export const stamp = (st) => [st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs].join(':')
+export const stamp = (st) => [st.dev, st.ino, st.size, Math.trunc(st.mtimeMs), Math.trunc(st.ctimeMs)].join(':')
 export const hash = (parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 
 function probe(file, name, st) {

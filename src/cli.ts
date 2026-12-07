@@ -103,7 +103,7 @@ try {
         throw new Failure('TTY_REQUIRED', 'Run peer-kb in an interactive terminal, or use vaults --json.')
       const { browser } = await import('./tui.js')
       process.stdout.write('Opening peer-kb…\n')
-      await execute(root, req, false, () => browser(root))
+      await execute(root, req, false, (dispatch, signal) => browser(root, dispatch, signal))
     } else result = await execute(root, req, json)
     if (result !== undefined) {
       if (

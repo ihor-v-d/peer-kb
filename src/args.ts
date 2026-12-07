@@ -171,7 +171,7 @@ export function parse(argv: string[]) {
     req.memberId = p[0].toLowerCase()
   }
   if (command === 'search') {
-    if (p[0].length > 10000) throw new Failure('USAGE', 'Limit queries to 16,000 characters.')
+    if (p[0].length > 10000) throw new Failure('USAGE', 'Limit queries to 10,000 characters.')
     req.query = p[0]
   }
   if (command === 'read') {

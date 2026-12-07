@@ -29,5 +29,19 @@
     "bare-pipe": "4.4.0",
     "rag-extract": "0.2.2",
     "zod": "4.6.7"
+  },
+  "imports": {
+    "#fs": {
+      "bare": "bare-fs",
+      "default": "fs"
+    },
+    "#path": {
+      "bare": "bare-path",
+      "default": "path"
+    },
+    "#crypto": {
+      "bare": "bare-crypto",
+      "default": "crypto"
+    }
   }
 }

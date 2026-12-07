@@ -9,6 +9,16 @@ import path from 'node:path'
 import os from 'node:os'
 import { setTimeout as pause } from 'node:timers/promises'
 import { Failure, type Request } from './args.js'
+import {
+  callRemote,
+  handleRemote,
+  problem,
+  unwrap,
+  Wire,
+  type Dispatch,
+  type Input,
+  type Reply
+} from './exchange.js'
 
 const require = createRequire(import.meta.url)
 const runtimeRequire = createRequire(new URL('../native/package.json', import.meta.url))
@@ -18,22 +28,14 @@ const LockFile = require('fs-native-lock') as new (path: string) => {
   unlock(): Promise<void>
 }
 const entry = fileURLToPath(new URL('../native/worker.mjs', import.meta.url))
-const importCommand = 'add with capacity'
-type Reply = { ready?: boolean; ok?: boolean; result?: unknown; error?: { code: string; message: string } }
-export function unwrap(reply: Reply) {
-  if (!reply.ok)
-    throw new Failure(
-      reply.error?.code || 'NATIVE_ERROR',
-      reply.error?.message || 'The native worker stopped.'
-    )
-  return reply.result
-}
+
 export class Worker {
   private job: ChildProcessWithoutNullStreams
   private next?: { resolve: (p: Reply) => void; reject: (e: Error) => void }
   readonly closed: Promise<void>
   private failure?: Error
   private booted = false
+  private input?: Input
   readonly ready: Promise<void>
   constructor(root: string) {
     this.job = spawnBare({ args: [entry, root], stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
@@ -55,13 +57,23 @@ export class Worker {
     })
     createInterface({ input: this.job.stdout }).on('line', (line) => {
       if (!line.startsWith('PEER-KB ')) return
-      const pending = this.next
-      this.next = undefined
       try {
-        pending?.resolve(JSON.parse(line.slice(8)))
-      } catch {
-        pending?.reject(new Failure('PROTOCOL_ERROR', 'Invalid native reply.'))
+        const packet = JSON.parse(line.slice(8))
+        if (packet.input) {
+          const { index, stage } = packet.input
+          const supply = this.input
+          if (!supply) throw new Failure('PROTOCOL_ERROR', 'Unexpected native input request.')
+          supply(index, stage).then(
+            (result) => this.answer({ ok: true, result }),
+            (e) => this.answer({ ok: false, error: problem(e) })
+          )
+          return
+        }
+        this.next?.resolve(packet)
+      } catch (e) {
+        this.next?.reject(e as Error)
       }
+      this.next = undefined
     })
     this.closed = new Promise((resolve) => {
       this.job.on('error', (e) => {
@@ -94,11 +106,19 @@ export class Worker {
       this.next = { resolve, reject }
     })
   }
-  async request(req: Request) {
+  private answer(reply: Reply) {
+    this.job.stdin.write(JSON.stringify(reply) + '\n')
+  }
+  async request(req: Request, input?: Input) {
     await this.ready
+    this.input = input
     const response = this.packet()
     this.job.stdin.write(JSON.stringify(req) + '\n')
-    return unwrap(await response)
+    try {
+      return unwrap(await response)
+    } finally {
+      this.input = undefined
+    }
   }
   async close() {
     this.job.stdin.end('{"control":"close"}\n')
@@ -113,30 +133,14 @@ export class Worker {
   }
 }
 
-type Endpoint = { address: string; token: string }
-function line(socket: Socket, max: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let buf = ''
-    socket.setEncoding('utf8')
-    socket.on('data', (chunk) => {
-      buf += chunk
-      if (Buffer.byteLength(buf) > max) {
-        reject(new Failure('PROTOCOL_ERROR', 'Message exceeded size limit.'))
-        socket.destroy()
-      } else if (buf.includes('\n')) resolve(buf.slice(0, buf.indexOf('\n')))
-    })
-    socket.once('error', reject)
-    socket.once('close', () =>
-      reject(
-        new Failure(
-          'CONNECTION_LOST',
-          'The peer closed the connection. For an import, retry with the same request ID.'
-        )
-      )
-    )
-  })
-}
-async function endpoint(root: string): Promise<Socket | null> {
+type Endpoint = { address: string; token: string; protocol?: number }
+const version = 2
+const upgrade = () =>
+  new Failure(
+    'PEER_UPGRADE_REQUIRED',
+    'Close the older peer-kb terminal or serve process for this profile, then reopen peer-kb.'
+  )
+async function endpoint(root: string) {
   let dest: Endpoint
   try {
     dest = JSON.parse(await fs.readFile(path.join(root, 'endpoint.json'), 'utf8'))
@@ -144,17 +148,37 @@ async function endpoint(root: string): Promise<Socket | null> {
     return null
   }
   const socket = createConnection(dest.address)
-  return new Promise((resolve) => {
-    socket.once('error', () => resolve(null))
-    socket.once('connect', () => {
-      socket.write(dest.token + '\n')
-      resolve(socket)
-    })
+  const connected = await new Promise<boolean>((resolve) => {
+    socket.once('error', () => resolve(false))
+    socket.once('connect', () => resolve(true))
   })
+  if (!connected) {
+    socket.destroy()
+    return null
+  }
+  if (dest.protocol !== version) {
+    socket.destroy()
+    throw upgrade()
+  }
+  const wire = new Wire(socket)
+  try {
+    await wire.send({ token: dest.token })
+    return wire
+  } catch (e) {
+    socket.destroy()
+    throw e
+  }
 }
-type Interaction = () => Promise<void>
 
-async function serve(root: string, worker: Worker, json: boolean, interact?: Interaction) {
+type Interaction = (dispatch: Dispatch, signal: AbortSignal) => Promise<void>
+const owners = new Map<string, Dispatch>()
+async function serve(
+  root: string,
+  worker: Worker,
+  json: boolean,
+  interact?: Interaction,
+  signal?: AbortSignal
+) {
   const token = randomBytes(32).toString('hex')
   const name = 'peer-kb-' + randomBytes(16).toString('hex')
   const address =
@@ -162,44 +186,45 @@ async function serve(root: string, worker: Worker, json: boolean, interact?: Int
       ? '\\\\.\\pipe\\' + name
       : path.join(os.tmpdir().length > 55 ? '/tmp' : os.tmpdir(), name + '.sock')
   const sockets = new Set<Socket>()
+  const serving = new Set<Promise<void>>()
   let queued = Promise.resolve()
+  const dispatch: Dispatch = (req, input) => {
+    const result = queued.then(() => worker.request(req, input))
+    queued = result.then(
+      () => {},
+      () => {}
+    )
+    return result
+  }
+  const processClient = async (socket: Socket) => {
+    const wire = new Wire(socket)
+    try {
+      socket.setTimeout(10000, () => socket.destroy())
+      if ((await wire.packet(256)).token !== token) return
+      socket.setTimeout(0)
+      const packet = await wire.packet()
+      if (packet.lease === true) {
+        await wire.send({ watching: true })
+        await wire.packet(256).catch(() => {})
+      } else {
+        await handleRemote(wire, root, packet, dispatch)
+      }
+    } catch (e) {
+      if (!socket.destroyed) await wire.send({ ok: false, error: problem(e) }).catch(() => {})
+    } finally {
+      socket.end()
+    }
+  }
   const server = createServer((socket) => {
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
     socket.on('error', () => {})
-    let input = ''
-    socket.setEncoding('utf8')
-    const timer = setTimeout(() => socket.destroy(), 10000)
-    socket.once('close', () => clearTimeout(timer))
-    const receive = (chunk: string) => {
-      input += chunk
-      if (Buffer.byteLength(input) > 160000) {
-        socket.destroy()
-        return
-      }
-      const [provided, request] = input.split('\n')
-      if (input.includes('\n') && provided !== token) {
-        socket.destroy()
-        return
-      }
-      if (!input.endsWith('\n') || !request) return
-      clearTimeout(timer)
-      socket.removeListener('data', receive)
-      queued = queued.then(async () => {
-        try {
-          const result = await worker.request(JSON.parse(request))
-          socket.end(JSON.stringify({ ok: true, result }) + '\n')
-        } catch (e) {
-          const err = e as Failure
-          socket.end(
-            JSON.stringify({ ok: false, error: { code: err.code || 'NATIVE_ERROR', message: err.message } }) +
-              '\n'
-          )
-        }
-      })
-    }
-    socket.on('data', receive)
+    const work = processClient(socket)
+    serving.add(work)
+    void work.finally(() => serving.delete(work))
   })
+  const uiController = new AbortController()
+  let ui: Promise<void> | undefined
   const info = path.join(root, 'endpoint.json')
   let stop!: () => void
   const stopped = new Promise<void>((resolve) => {
@@ -207,63 +232,107 @@ async function serve(root: string, worker: Worker, json: boolean, interact?: Int
   })
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
+  signal?.addEventListener('abort', stop, { once: true })
   try {
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
       server.listen(address, resolve)
     })
     if (process.platform !== 'win32') await fs.chmod(address, 0o600)
-    await fs.writeFile(info + '.tmp', JSON.stringify({ address, token }), { mode: 0o600 })
+    await fs.writeFile(info + '.tmp', JSON.stringify({ address, token, protocol: version }), { mode: 0o600 })
     await fs.rename(info + '.tmp', info)
-    if (!interact)
+    owners.set(root, dispatch)
+    if (!interact && !signal)
       process.stdout.write(json ? '{"serving":true}\n' : 'Serving this profile. Press Ctrl-C to stop.\n')
-    await Promise.race([
-      interact ? interact() : stopped,
-      worker.closed.then(() => {
-        throw new Failure('WORKER_EXIT', 'The native peer stopped. Restart serve to reconnect.')
-      })
-    ])
+    if (!signal?.aborted) {
+      ui = interact?.(dispatch, uiController.signal)
+      await Promise.race([
+        ui || stopped,
+        worker.closed.then(() => {
+          throw new Failure('WORKER_EXIT', 'The native peer stopped. Restart serve to reconnect.')
+        })
+      ])
+    }
   } finally {
-    process.off('SIGINT', stop)
-    process.off('SIGTERM', stop)
+    uiController.abort()
+    owners.delete(root)
+    signal?.removeEventListener('abort', stop)
+    process.off('SIGINT', stop).off('SIGTERM', stop)
     await fs.rm(info, { force: true })
     server.close()
-    await queued
     for (const socket of sockets) socket.destroy()
+    await Promise.all(serving)
+    await queued
+    await ui?.catch(() => {})
     if (process.platform !== 'win32') await fs.rm(address, { force: true })
   }
 }
-export async function execute(root: string, req: Request, json: boolean, interact?: Interaction) {
-  // Older workers can ignore preview or capacity fields and start an unreviewed, partial upload.
-  if (req.command === 'add') req = { ...req, command: importCommand }
-  await fs.mkdir(root, { recursive: true, mode: 0o700 })
+
+async function watchOwner(wire: Wire, signal: AbortSignal) {
+  const end = () => wire.socket.destroy()
+  signal.addEventListener('abort', end, { once: true })
+  try {
+    if (signal.aborted) return
+    await wire.send({ lease: true })
+    if (!(await wire.packet(256)).watching) throw upgrade()
+    // A read keeps EOF observable even while the attached terminal is idle.
+    await wire.packet(256)
+  } catch (e) {
+    if ((e as Error & { code?: string }).code === 'PEER_UPGRADE_REQUIRED') throw e
+  } finally {
+    signal.removeEventListener('abort', end)
+    wire.socket.destroy()
+  }
+}
+async function attached(root: string, wire: Wire, interact: Interaction) {
+  const controller = new AbortController()
+  const signal = controller.signal
+  const maintain = (async () => {
+    await watchOwner(wire, signal)
+    if (!signal.aborted) await execute(root, { command: 'serve', limit: 5 }, true, undefined, signal)
+  })()
+  const ui = interact((req) => execute(root, req, true), signal)
+  try {
+    await Promise.race([ui, maintain])
+  } finally {
+    controller.abort()
+    await Promise.allSettled([ui, maintain])
+  }
+}
+
+export async function execute(
+  root: string,
+  req: Request,
+  json: boolean,
+  interact?: Interaction,
+  signal?: AbortSignal
+): Promise<unknown> {
+  const local = owners.get(root)
+  if (local && req.command !== 'serve' && !interact) return local(req)
+  const st = await fs.stat(root).catch(async (error) => {
+    if (error.code !== 'ENOENT') throw error
+    await fs.mkdir(root, { recursive: true, mode: 0o700 })
+    return fs.stat(root)
+  })
   if (process.platform !== 'win32') {
-    const st = await fs.stat(root)
     if (st.mode & 0o077 || st.uid !== process.getuid?.())
       throw new Failure('PROFILE_PERMISSIONS', 'Use a private profile directory owned by you (chmod 700).')
   }
   const lock = new LockFile(path.join(root, 'owner.lock'))
   const until = Date.now() + 45000
-  while (true) {
-    const socket = await endpoint(root)
-    if (socket) {
+  while (!signal?.aborted) {
+    const wire = await endpoint(root)
+    if (wire) {
       try {
-        if (interact) {
-          socket.destroy()
-          return await interact()
+        if (interact) return await attached(root, wire, interact)
+        if (signal) {
+          await watchOwner(wire, signal)
+          continue
         }
         if (req.command === 'serve') throw new Failure('ALREADY_SERVING', 'This profile is already serving.')
-        const response = line(socket, 16 * 1024 * 1024)
-        socket.write(JSON.stringify(req) + '\n')
-        const reply: Reply = JSON.parse(await response)
-        if (req.command === importCommand && reply.error?.code === 'UNKNOWN_COMMAND')
-          throw new Failure(
-            'PEER_UPGRADE_REQUIRED',
-            'An older peer-kb is running for this profile. Close its terminal or serve process and reopen peer-kb.'
-          )
-        return unwrap(reply)
+        return await callRemote(wire, root, req)
       } finally {
-        socket.destroy()
+        wire.socket.destroy()
       }
     }
     try {
@@ -271,19 +340,21 @@ export async function execute(root: string, req: Request, json: boolean, interac
       break
     } catch (e) {
       if (!(e as Error).message.startsWith('ELOCKED')) throw e
-      if (Date.now() > until)
+      if (!signal && Date.now() > until)
         throw new Failure('PROFILE_BUSY', 'Another command still owns this profile. Retry when it finishes.')
       await pause(120)
     }
+  }
+  if (signal?.aborted) {
+    await lock.unlock()
+    return
   }
   let worker: Worker | undefined
   try {
     worker = new Worker(root)
     await worker.ready
-    if (req.command === 'serve' || interact) return await serve(root, worker, json, interact)
-    return await worker.request(
-      req.command === importCommand && !req.preview ? { ...req, settleIndex: true } : req
-    )
+    if (req.command === 'serve' || interact) return await serve(root, worker, json, interact, signal)
+    return await worker.request(req.command === 'add' && !req.preview ? { ...req, settleIndex: true } : req)
   } finally {
     try {
       await worker?.close()
