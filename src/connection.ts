@@ -23,7 +23,7 @@ import {
 const require = createRequire(import.meta.url)
 const runtimeRequire = createRequire(new URL('../native/package.json', import.meta.url))
 const spawnBare = runtimeRequire('bare-runtime/spawn') as (options: object) => ChildProcessWithoutNullStreams
-const LockFile = require('fs-native-lock') as new (path: string) => {
+type OwnerLock = {
   lock(): Promise<void>
   unlock(): Promise<void>
 }
@@ -38,7 +38,8 @@ export class Worker {
   private transfer?: Transfer
   readonly ready: Promise<void>
   constructor(root: string) {
-    this.job = spawnBare({ args: [entry, root], stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    // Bare reads and writes its Windows stdio handles asynchronously.
+    this.job = spawnBare({ args: [entry, root], stdio: 'overlapped', windowsHide: true })
     this.ready = this.packet().then((r) => {
       if (!r.ready) unwrap(r)
       this.booted = true
@@ -329,9 +330,10 @@ export async function execute(
     if (st.mode & 0o077 || st.uid !== process.getuid?.())
       throw new Failure('PROFILE_PERMISSIONS', 'Use a private profile directory owned by you (chmod 700).')
   }
-  const lock = new LockFile(path.join(root, 'owner.lock'))
+  let lock: OwnerLock
   const until = Date.now() + 45000
-  while (!signal?.aborted) {
+  for (;;) {
+    if (signal?.aborted) return
     const wire = await endpoint(root)
     if (wire) {
       try {
@@ -346,6 +348,9 @@ export async function execute(
         wire.socket.destroy()
       }
     }
+    // A client attached to an existing peer can run with native addons disabled.
+    const LockFile = require('fs-native-lock') as new (path: string) => OwnerLock
+    lock = new LockFile(path.join(root, 'owner.lock'))
     try {
       await lock.lock()
       break

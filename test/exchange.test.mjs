@@ -28,7 +28,6 @@ test(
     const repo = path.dirname(path.dirname(cli))
     const flags = [
       '--experimental-permission',
-      '--allow-addons',
       ...[repo, root, docs, exports].map((p) => '--allow-fs-read=' + p),
       '--allow-fs-write=' + exports
     ]
