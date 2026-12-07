@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execute } from './connection.js'
 import { Failure, parse, type Request } from './args.js'
 import { invitation } from './invite.js'
+import { Archive, snapshot, saveSnapshot } from './msgvault.js'
 import { Terminal, Navigation, type Row } from './terminal.js'
 
 type Vault = { vaultId: string; name: string }
@@ -26,6 +27,7 @@ const actions = [
   ['switch', 'Choose a vault'],
   ['create', 'Create a vault'],
   ['join', 'Join with an invite'],
+  ['import msgvault', 'Import conversation history'],
   ['quit', 'Close the browser']
 ]
 const size = (n: number) =>
@@ -83,6 +85,56 @@ export async function browser(root: string) {
       const target = localPath(await ui.ask('Save original to a new file'))
       await cmd('read', d.sourceId, '--vault', vault, '--output', target)
       notice = 'Saved ' + target
+    }
+  }
+  async function history(vault: Vault) {
+    const home = await ui.ask('Local MsgVault archive directory', {
+      initial: process.env.MSGVAULT_HOME || path.join(homedir(), '.msgvault')
+    })
+    const archive = new Archive(localPath(home))
+    ui.busy('Opening the local archive…')
+    const accounts = await archive.accounts()
+    if (!accounts.length) throw new Failure('EMPTY_ARCHIVE', 'This archive has no message sources yet.')
+    const id = await ui.menu(
+      'Choose an archive source',
+      accounts.map((a) => ({ id: String(a.id), label: a.display_name || a.identifier, detail: a.type }))
+    )
+    const account = accounts.find((a) => String(a.id) === id)!
+    const modes = [
+      { id: 'chat', label: 'Find a chat by name' },
+      { id: 'email', label: 'Find an email thread by keyword' }
+    ]
+    if (/mail|imap|mbox|outlook|exchange|graph|pst/i.test(account.type)) modes.reverse()
+    const kind = (await ui.menu('Find a conversation', modes)) as 'chat' | 'email'
+    const query = await ui.ask(kind === 'chat' ? 'Chat name or participant' : 'Email search words')
+    ui.busy('Finding conversations…')
+    const { threads, more } = await archive.threads(account, query, kind)
+    if (!threads.length)
+      throw new Failure('NO_THREADS', 'No conversations found. Try a different name or search word.')
+    const chosen = await ui.menu(
+      more ? 'Choose a thread · refine the search for more' : 'Choose a thread',
+      threads.map((t) => ({ id: String(t.id), label: t.title, detail: String(t.id) }))
+    )
+    const thread = threads.find((t) => String(t.id) === chosen)!
+    const range = await ui.menu('Which messages?', [
+      { id: 'all', label: 'Whole conversation' },
+      { id: 'dates', label: 'Select a date range' }
+    ])
+    const start =
+      range === 'dates' ? await ui.ask('From local date · YYYY-MM-DD or blank', { optional: true }) : ''
+    const end =
+      range === 'dates' ? await ui.ask('Through local date · YYYY-MM-DD or blank', { optional: true }) : ''
+    ui.busy('Preparing the preview…')
+    const item = await snapshot(archive, account, thread, start, end)
+    if (
+      await ui.view(item.count + ' messages → ' + vault.name, item.text, {
+        key: 's',
+        label: 'Save to this vault'
+      })
+    ) {
+      ui.busy('Saving the reviewed messages…')
+      await saveSnapshot(item, (file, id) => add(file, id, vault.vaultId))
+      notice = 'Saved ' + item.name
     }
   }
   let palette = false
@@ -214,7 +266,8 @@ export async function browser(root: string) {
             const result = await add(file, undefined, vault)
             notice = 'Added ' + result.name
           }
-        } else if (action === 'share') {
+        } else if (action === 'import msgvault') await history(current)
+        else if (action === 'share') {
           const what = await ui.menu('Share ' + current.name, [
             { id: 'invite', label: 'Create an invitation' },
             { id: 'approve', label: 'Approve a member code' }

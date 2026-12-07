@@ -47,7 +47,7 @@ export const help = `peer-kb · A shared vault for your terminal and agents
 
   --vault <id>   --profile <directory>   --json   --wait <seconds>
   --limit <1..25> for search; --request-id <id> for retrying an add.
-  In the browser, type / for suggestions.
+  In the browser, type / for suggestions or /import msgvault for chat history.
 `
 
 export function profileRoot(explicit?: string) {
