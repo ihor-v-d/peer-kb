@@ -10,12 +10,12 @@ import { asDocument, passages } from './eligibility.mjs'
 const INLINE_BYTES = 64 * 1024
 
 export async function search(host, context, args) {
-  const { projectId } = await context()
+  const until = Date.now() + (args.waitMs ?? 2500)
   // Core rebuilds its loaded set asynchronously, even when the persisted vectors exist.
   let snapshot = await context()
-  const until = Date.now() + (args.waitMs ?? 2500)
+  const { projectId } = snapshot
   while (snapshot.entries.some((e) => !e.loaded && e.status !== 'failed') && Date.now() < until) {
-    await pause(150)
+    await pause(Math.min(150, until - Date.now()))
     snapshot = await context()
   }
   const queried = new Set(snapshot.entries.filter((e) => e.loaded).map((e) => e.knowledge.id))
@@ -23,21 +23,26 @@ export async function search(host, context, args) {
   let hits = [],
     rebuilding = false
   if (queried.size) {
+    const refillPending = async () => {
+      // Harness reports pending chunks globally, without identifying which artifacts need vectors.
+      const { pending, artifacts } = await host.harness.knowledgeStatus()
+      return pending > 0 && artifacts.some((a) => a.scope === scope && a.chunks > 0)
+    }
+    rebuilding = await refillPending()
     for (;;) {
-      hits = await host.harness.knowledgeSearch({
+      while (rebuilding && Date.now() < until) {
+        await pause(Math.min(150, until - Date.now()))
+        rebuilding = await refillPending()
+      }
+      const matches = await host.harness.knowledgeSearch({
         text: args.query,
         scopes: [scope],
         k: Math.min(args.limit * 4, 100)
       })
-      if (hits.length) {
-        rebuilding = false
-        break
-      }
-      // Core can accept a replicated artifact before the local vector index has refilled it.
-      const status = await host.harness.knowledgeStatus()
-      rebuilding = status.pending > 0 && status.artifacts.some((a) => a.scope === scope && a.chunks > 0)
+      // A search can itself restart the vector index when the embedding dimensions change.
+      rebuilding ||= await refillPending()
+      if (matches.length || !rebuilding) hits = matches
       if (!rebuilding || Date.now() >= until) break
-      await pause(150)
     }
   }
   const { entries } = await context()
