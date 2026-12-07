@@ -2,7 +2,7 @@
 
 A shared vault for your terminal, Claude Code, and Codex. Add a document on one machine, find a passage on another, and cite the file it came from. Each participant runs their own peer.
 
-[Set up with your agent](site/guide.html) · [How it works](site/how-it-works.html) · [Watch the example](showcase.html) · [Research](docs/research.md) · [Verification](docs/verification.md)
+[Website](https://ihor-v-d.github.io/peer-kb/) · [Set up with your agent](https://ihor-v-d.github.io/peer-kb/guide.html) · [How it works](https://ihor-v-d.github.io/peer-kb/how-it-works.html) · [Watch the example](https://ihor-v-d.github.io/peer-kb/showcase.html) · [Research](docs/research.md) · [Verification](docs/verification.md)
 
 ## Start here
 
@@ -20,7 +20,7 @@ To share a vault, a workspace administrator opens `/share` and sends the workspa
 
 ## Use an agent
 
-Send `$peer-kb List the files in my vault.` in a **Codex chat**, or `/peer-kb List the files in my vault.` in a **Claude Code chat**. Then ask a question about a listed document, such as “What is the equipment allowance? Cite the passage.” The skill returns the source filename, source ID, chunk ID, and page when available. [Skill list and examples](site/how-it-works.html#agent)
+Send `$peer-kb List the files in my vault.` in a **Codex chat**, or `/peer-kb List the files in my vault.` in a **Claude Code chat**. Then ask a question about a listed document, such as “What is the equipment allowance? Cite the passage.” The skill returns the source filename, source ID, chunk ID, and page when available. [Skill list and examples](https://ihor-v-d.github.io/peer-kb/how-it-works.html#agent)
 
 For scripts, use the CLI with `--json`.
 
@@ -65,7 +65,7 @@ npm test
 npm run test:peers
 ```
 
-Open `site/guide.html` in the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.4.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
+Open `site/guide.html` in the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.4.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`. Pushes to `main` publish this directory to GitHub Pages. Before a release archive is available, the hosted setup prompt can build from the exact commit used for the site.
 
 A GitHub release tagged `v<package version>` runs `release.yml`. It tests the package and attaches the tarball to that release. The guide uses the release from the repository it was built for, or builds from the checkout you select. To also publish the same archive to npm, first establish ownership of the package, configure this repository as its trusted publisher, and set the repository variable `PUBLISH_TO_NPM` to `true`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 

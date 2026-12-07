@@ -56,9 +56,16 @@ const archive = `peer-kb-${version}.tgz`
 const release = repository
   ? `https://github.com/${repository}/releases/download/v${version}/${archive}`
   : null
-const checkoutInstall = `From the peer-kb checkout I selected, check that package.json names peer-kb ${version}. Run npm ci, then npm pack, then npm install --global ./${archive}. If you need the checkout path, ask me for it.`
+const buildSteps = `check that package.json names peer-kb ${version}. Run npm ci, then npm pack, then npm install --global ./${archive}.`
+const checkoutInstall = `From the peer-kb checkout I selected, ${buildSteps} If you need the checkout path, ask me for it.`
+const deployedCommit = publicDir && repository && /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA ?? '')
+  ? process.env.GITHUB_SHA
+  : null
+const sourceInstall = deployedCommit
+  ? `Clone https://github.com/${repository}.git into a new directory. In that checkout, switch to commit ${deployedCommit} and ${buildSteps}`
+  : checkoutInstall
 const hostedInstall = release
-  ? `Install the release archive from this repository.\nnpm install --global '${release}'\nIf the release is unavailable, build it locally. ${checkoutInstall}`
+  ? `If the release archive is available, install it with npm.\nnpm install --global '${release}'\nIf the release is unavailable, build from source. ${sourceInstall}`
   : checkoutInstall
 const introduction = `Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. You may reuse a current copy installed from my selected checkout or its release. Otherwise install from the source below before running peer-kb. Check peer-kb --version after installation.`
 const agentSetup =
@@ -102,7 +109,7 @@ const guide = frame(
   <details class="prompt-details" id="prompt-details"><summary>View full prompt</summary>
     <label for="setup-prompt">Full setup prompt</label>
     <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">${escapeText(prompt)}</textarea>
-    <p id="install-source">${release ? `Release from ${escapeText(repository)}` : 'Build from your selected checkout'} · v${escapeText(version)}</p>
+    <p id="install-source">${repository ? escapeText(repository) : 'Build from your selected checkout'} · v${escapeText(version)}</p>
   </details>
   <p class="setup-next"><a class="text-link" href="how-it-works.html#agent">Already set up? See which skill to use.</a></p>
   <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text.${publicDir ? '' : ` For a local preview, copy the address of the <a href="../${encodeURIComponent(archive)}">matching local archive</a> and give your agent that file or URL as its installation source.`}</p></noscript>

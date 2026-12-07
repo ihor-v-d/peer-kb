@@ -12,10 +12,11 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 test('public setup installs from the selected repository or checkout', async (t) => {
   const target = await mkdtemp(path.join(os.tmpdir(), 'peer-kb-guide-'))
   t.after(() => rm(target, { recursive: true, force: true }))
+  const commit = '0123456789abcdef0123456789abcdef01234567'
   for (const repository of ['example-owner/peer-kb', '', 'example-owner/..']) {
     execFileSync(process.execPath, [builder, '--public-dir', target], {
       env: {
-        ...process.env, GITHUB_REPOSITORY: repository,
+        ...process.env, GITHUB_REPOSITORY: repository, GITHUB_SHA: commit,
         GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'remote.origin.url', GIT_CONFIG_VALUE_0: ''
       }
     })
@@ -26,8 +27,11 @@ test('public setup installs from the selected repository or checkout', async (t)
     assert.doesNotMatch(page, /npm install --global peer-kb@/)
     if (repository === 'example-owner/peer-kb') {
       assert.ok(build.hostedInstall.includes(`https://github.com/${repository}/releases/download/v${version}/peer-kb-${version}.tgz`))
+      assert.ok(build.hostedInstall.includes(`https://github.com/${repository}.git`))
+      assert.ok(build.hostedInstall.includes(commit))
     } else {
       assert.doesNotMatch(build.hostedInstall, /https?:\/\//)
+      assert.ok(!build.hostedInstall.includes(commit))
     }
   }
 })
