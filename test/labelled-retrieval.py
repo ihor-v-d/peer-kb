@@ -47,7 +47,9 @@ def measure(corpus, questions, profile):
         run('create', 'Labelled retrieval')
         run('allow-add')
         preview = run('add', corpus, '--preview')
-        receipt = run('add', corpus, '--review', preview['review'])
+        proposed = preview['capacity']['proposedBytes']
+        growth = ['--grow-to', str(proposed)] if proposed is not None else []
+        receipt = run('add', corpus, '--review', preview['review'], *growth)
         if not preview['files'] or receipt['failed'] or len(receipt['documents']) != len(preview['files']):
             raise RuntimeError('Expected every eligible source document to be saved')
         deadline = time.monotonic() + 600

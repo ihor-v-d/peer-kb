@@ -64,7 +64,7 @@ const introduction = `Set up peer-kb for me on this computer. Use Node.js 22.12 
 const agentSetup =
   'In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.'
 const firstVault =
-  'Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create "<chosen name>" --json with that name as one literal argument. For an invitation, have me run peer-kb join in my own terminal and enter it at the private prompt. Never ask me to paste an invitation into this conversation.'
+  'Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create "<chosen name>" --json with that name as one literal argument. If I choose join, have me run peer-kb join in my own terminal and enter the invitation from a workspace administrator at the private prompt. Once I join the workspace, have me give my member code to any current member of the vault for approval. Never ask me to paste an invitation into this conversation.'
 const prompt = [introduction, hostedInstall, agentSetup, firstVault].join('\n\n')
 
 function frame(title, className, main, current = '') {
@@ -177,11 +177,11 @@ const howItWorks = frame(
       <p>Run <code>peer-kb</code> in your shell. Type <kbd>/</kbd> inside the vault browser to choose a command.</p>
       <dl class="how-commands">
         <div><dt><code>/create</code></dt><dd>Start a new vault and give it a name.</dd></div>
-        <div><dt><code>/join</code></dt><dd>Use a private invitation someone sent you.</dd></div>
+        <div><dt><code>/join</code></dt><dd>Enter your private invitation. After you join the workspace, give your member code to a current member of the vault.</dd></div>
         <div><dt><code>/files</code></dt><dd>Browse the files in your selected vault.</dd></div>
         <div><dt><code>/add</code></dt><dd>Choose a file or folder, including its subfolders. Press <kbd>S</kbd> to review and save. A vault starts at 1 GiB. If it needs more room, press <kbd>R</kbd> to confirm the new limit. Each file can be up to 100 MiB.</dd></div>
         <div><dt><code>/search</code></dt><dd>Find passages in the selected vault.</dd></div>
-        <div><dt><code>/share</code></dt><dd>Invite a peer privately or approve their member code.</dd></div>
+        <div><dt><code>/share</code></dt><dd>A workspace administrator can issue a private workspace invitation. Any current vault member can approve an existing workspace member’s code to give them access to this vault.</dd></div>
         <div><dt><code>/switch</code></dt><dd>Open a different vault you’ve created or joined.</dd></div>
         <div id="import-msgvault"><dt><code>/import msgvault</code></dt><dd>Share a thread from your local <strong>MsgVault</strong> archive. Choose the thread and dates, review the messages, then press <kbd>S</kbd>. Peers can ask the peer-kb skill about that saved copy.</dd></div>
         <div><dt><code>/quit</code></dt><dd>Close the terminal browser.</dd></div>
