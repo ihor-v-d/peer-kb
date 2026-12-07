@@ -1,0 +1,191 @@
+import path from 'node:path'
+import os from 'node:os'
+import { existsSync, realpathSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+
+export class Failure extends Error {
+  constructor(
+    public code: string,
+    message: string
+  ) {
+    super(message)
+  }
+}
+export type Request = {
+  command: string
+  name?: string
+  workspace?: string
+  project?: string
+  memberId?: string
+  query?: string
+  file?: string
+  sourceId?: string
+  output?: string
+  requestId?: string
+  invite?: string
+  target?: string
+  settleIndex?: boolean
+  confirmed?: boolean
+  off?: boolean
+  device?: boolean
+  waitMs?: number
+  limit: number
+}
+export const help = `peer-kb · A shared vault for your terminal and agents
+
+  peer-kb                         Open the terminal vault browser
+  setup --agent codex|claude       Install the skill and check your vaults
+  create <name> | join             Create a vault or paste a private invite on stdin
+  vaults | use <vault-id>          List or switch vaults
+  files | search <query>           Browse files or find passages with citations
+  read <source-id> [--output path] Read text or export an original to a new file
+  allow-add [--off] | add <file>   Allow agent imports or add a document
+  share | approve <member-code>    Invite a peer or approve their access
+  status | serve                  Check sync or keep this peer online
+  pair                            Pair your own Workbench device with a fresh profile
+  model status | model fetch      Inspect or download the local search model
+
+  --vault <id>   --profile <directory>   --json   --wait <seconds>
+  --limit <1..25> for search; --request-id <id> for retrying an add.
+  In the browser, type / for suggestions.
+`
+
+export function profileRoot(explicit?: string) {
+  const chosen = explicit || process.env.PEER_KB_HOME || process.env.PEEK_KB_HOME
+  if (chosen) return path.resolve(chosen)
+  const current = path.join(os.homedir(), '.peer-kb')
+  const previous = path.join(os.homedir(), '.peek-kb')
+  if (!existsSync(previous)) return current
+  if (!existsSync(current) || realpathSync(previous) === realpathSync(current)) return previous
+  throw new Failure(
+    'PROFILE_AMBIGUOUS',
+    'Two local profiles exist. Select one with --profile or PEER_KB_HOME.'
+  )
+}
+export function parse(argv: string[]) {
+  const { values: v, positionals: p } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      profile: { type: 'string' },
+      vault: { type: 'string' },
+      agent: { type: 'string' },
+      project: { type: 'string' },
+      workspace: { type: 'string' },
+      json: { type: 'boolean' },
+      output: { type: 'string' },
+      'request-id': { type: 'string' },
+      wait: { type: 'string' },
+      limit: { type: 'string' },
+      off: { type: 'boolean' },
+      device: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' }
+    }
+  })
+  let command = p.shift() || (!v.json && process.stdin.isTTY && process.stdout.isTTY ? 'tui' : 'help')
+  if (['project', 'skill', 'model'].includes(command)) command += ' ' + (p.shift() || '')
+  if (v.help) command = 'help'
+  if (v.version) command = 'version'
+  if (command === 'project grant') command = 'grant'
+  const allowed: Record<string, string[]> = {
+    tui: [],
+    setup: ['agent'],
+    create: [],
+    vaults: [],
+    share: ['vault'],
+    approve: ['vault'],
+    files: ['vault'],
+    init: ['workspace', 'project'],
+    invite: ['workspace', 'device'],
+    join: ['wait'],
+    pair: ['wait'],
+    members: ['workspace'],
+    grant: ['workspace', 'project', 'vault'],
+    projects: ['workspace'],
+    use: [],
+    list: ['workspace', 'project', 'vault'],
+    search: ['workspace', 'project', 'vault', 'wait', 'limit'],
+    read: ['workspace', 'project', 'vault', 'output', 'wait'],
+    add: ['workspace', 'project', 'vault', 'request-id'],
+    'allow-add': ['workspace', 'project', 'vault', 'off'],
+    status: ['project', 'workspace', 'vault'],
+    serve: [],
+    'model fetch': [],
+    'model status': [],
+    'skill install': [],
+    help: [],
+    version: []
+  }
+  if (!Object.hasOwn(allowed, command)) throw new Failure('USAGE', 'Unknown command. Run peer-kb --help.')
+  for (const key of Object.keys(v))
+    if (!['help', 'version', 'profile', 'json'].includes(key) && !allowed[command].includes(key)) {
+      throw new Failure('USAGE', '--' + key + ' is unavailable for ' + command + '.')
+    }
+  const one = ['create', 'approve', 'grant', 'use', 'add', 'read', 'search', 'skill install'].includes(
+    command
+  )
+  if (p.length !== Number(one) || (one && !p[0]?.trim()))
+    throw new Failure('USAGE', 'Check the arguments for ' + command + ' in --help.')
+  const number = (value: string | undefined, min: number, max: number) => {
+    const n = Number(value)
+    if (!value || !Number.isInteger(n) || n < min || n > max)
+      throw new Failure('USAGE', 'Provide a whole number between ' + min + ' and ' + max + '.')
+    return n
+  }
+  const req: Request = {
+    command,
+    workspace: v.workspace,
+    project: v.vault || v.project,
+    limit: number(v.limit ?? '5', 1, 25)
+  }
+  if (v.vault && v.project && v.vault !== v.project) throw new Failure('USAGE', 'Choose one vault ID.')
+  if (command === 'create') {
+    if (p[0].length > 100 || /[\u0000-\u001f\u007f]/u.test(p[0]))
+      throw new Failure('USAGE', 'Use a vault name of up to 100 printable characters.')
+    req.name = p[0].trim()
+  }
+  if (command === 'approve') {
+    const code = /^peer-kb:([a-f0-9]{64}):([a-f0-9]{64})$/i.exec(p[0])
+    if (!code) throw new Failure('USAGE', 'Paste the complete member code from the guest.')
+    if (req.project && req.project !== code[1].toLowerCase())
+      throw new Failure('WRONG_VAULT', 'This member code belongs to a different vault.')
+    req.sourceId = code[1].toLowerCase()
+    req.memberId = code[2].toLowerCase()
+  }
+  if (v.wait !== undefined) req.waitMs = number(v.wait, 0, 600) * 1000
+  if (command === 'init' && (!v.workspace?.trim() || !v.project?.trim()))
+    throw new Failure('USAGE', 'init needs --workspace and --project names.')
+  if (command === 'use') req.project = p[0]
+  if (command === 'grant') {
+    if (!/^[\da-f]{64}$/i.test(p[0])) throw new Failure('USAGE', 'Use a member ID from members.')
+    req.memberId = p[0].toLowerCase()
+  }
+  if (command === 'search') {
+    if (p[0].length > 10000) throw new Failure('USAGE', 'Limit queries to 16,000 characters.')
+    req.query = p[0]
+  }
+  if (command === 'read') {
+    req.sourceId = p[0]
+    if (v.output) req.output = path.resolve(v.output)
+  }
+  if (command === 'add') {
+    req.file = path.resolve(p[0])
+    if (v['request-id'] !== undefined && !/^[\w.:-]{1,128}$/.test(v['request-id']))
+      throw new Failure('USAGE', 'Use 1 to 128 letters, digits or . _ : - for the request ID.')
+    req.requestId = v['request-id']
+  }
+  if (command === 'invite') req.device = !!v.device
+  if (command === 'allow-add') req.off = !!v.off
+  if (command === 'skill install' || command === 'setup') {
+    const target = command === 'setup' ? v.agent : p[0]
+    if (!target || !['claude', 'codex'].includes(target))
+      throw new Failure('USAGE', 'Choose codex or claude.')
+    req.target = target
+  }
+  return {
+    req,
+    json: !!v.json,
+    root: ['help', 'version', 'skill install'].includes(command) ? '' : profileRoot(v.profile)
+  }
+}

@@ -1,0 +1,122 @@
+import { promises as fs } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import path from 'node:path'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { parse, help, Failure } from './args.js'
+import { execute } from './connection.js'
+import { invitation } from './invite.js'
+
+async function install(target: string, preserveCustom = false) {
+  const agentRoot =
+    target === 'codex'
+      ? process.env.CODEX_HOME || path.join(os.homedir(), '.codex')
+      : process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+  const dir = path.join(agentRoot, 'skills', 'peer-kb')
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+  const file = path.join(dir, 'SKILL.md')
+  const contents = await fs.readFile(fileURLToPath(new URL('../skills/peer-kb/SKILL.md', import.meta.url)))
+  const receipt = path.join(dir, '.peer-kb-sha256')
+  const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex')
+  let status = 'installed'
+  try {
+    await fs.writeFile(file, contents, { flag: 'wx', mode: 0o600 })
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    const old = await fs.readFile(file)
+    status = 'current'
+    if (!old.equals(contents)) {
+      const previous = await fs.readFile(receipt, 'utf8').catch(() => '')
+      if (previous !== digest(old)) {
+        if (preserveCustom) return { target, path: file, status: 'custom-preserved' }
+        throw new Failure('SKILL_EXISTS', 'A customized skill exists at ' + file + '.')
+      }
+      const tmp = file + '.' + randomUUID()
+      try {
+        await fs.writeFile(tmp, contents, { flag: 'wx', mode: 0o600 })
+        if (!(await fs.readFile(file)).equals(old))
+          throw new Failure('SKILL_CHANGED', 'The skill changed during setup. Run setup again.')
+        await fs.rename(tmp, file)
+      } finally {
+        await fs.rm(tmp, { force: true })
+      }
+      status = 'updated'
+    }
+  }
+  await fs.writeFile(receipt, digest(contents), { mode: 0o600 })
+  return { target, path: file, status }
+}
+async function inviteInput() {
+  const tty = process.stdin.isTTY
+  if (tty) {
+    process.stderr.write('Paste the private invitation and press Enter (input hidden).\n')
+    process.stdin.setRawMode(true)
+  }
+  let input = ''
+  try {
+    for await (const chunk of process.stdin) {
+      input += chunk.toString()
+      if (input.length > 96000) throw new Failure('BAD_INVITE', 'The invitation is too long.')
+      if (tty) {
+        if (input.includes('\x03')) throw new Failure('CANCELLED', 'Invitation entry cancelled.')
+        const end = input.search(/[\r\n\x04]/)
+        if (end >= 0) {
+          input = input.slice(0, end)
+          break
+        }
+      }
+    }
+  } finally {
+    if (tty) process.stdin.setRawMode(false)
+  }
+  return input.trim()
+}
+
+let json = process.argv.includes('--json')
+try {
+  const args = parse(process.argv.slice(2))
+  const { root } = args
+  let { req } = args
+  json = args.json
+  if (req.command === 'help') process.stdout.write(json ? JSON.stringify({ help }) + '\n' : help)
+  else if (req.command === 'version') {
+    const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
+    process.stdout.write((json ? JSON.stringify({ version }) : version) + '\n')
+  } else {
+    if (req.command === 'join' || req.command === 'pair') req = invitation(req, await inviteInput())
+    let result: unknown
+    if (req.command === 'skill install') result = await install(req.target!)
+    else if (req.command === 'setup') {
+      const skill = await install(req.target!, true)
+      const info = (await execute(root, { command: 'vaults', limit: 5 }, true)) as {
+        selected: string | null
+        pending: unknown[]
+      }
+      result = {
+        skill,
+        profile: root,
+        ...info,
+        next: info.selected ? 'ready' : info.pending.length ? 'waiting-for-approval' : 'create-or-join'
+      }
+    } else if (req.command === 'tui') {
+      if (!process.stdin.isTTY || !process.stdout.isTTY)
+        throw new Failure('TTY_REQUIRED', 'Run peer-kb in an interactive terminal, or use vaults --json.')
+      const { browser } = await import('./tui.js')
+      process.stdout.write('Opening peer-kb…\n')
+      await execute(root, req, false, () => browser(root))
+    } else result = await execute(root, req, json)
+    if (result !== undefined) {
+      if (!json && (req.command === 'invite' || req.command === 'share'))
+        process.stdout.write((result as { invite: string }).invite + '\n')
+      else if (!json && req.command === 'read' && !req.output)
+        process.stdout.write((result as { text: string }).text)
+      else process.stdout.write(JSON.stringify(result, null, json ? undefined : 2) + '\n')
+    }
+  }
+} catch (e) {
+  const err = e as Error & { code?: string }
+  const code = err.code || 'ERROR'
+  const out = json ? JSON.stringify({ error: { code, message: err.message } }) : code + ' · ' + err.message
+  process.stderr.write(out + '\n')
+  process.exitCode = 1
+}

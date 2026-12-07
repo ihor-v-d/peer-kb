@@ -1,0 +1,38 @@
+{
+  "name": "peer-kb",
+  "version": "0.1.0",
+  "description": "A peer-synced vault for your terminal, Claude Code and Codex.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "peer-kb": "bin/peer-kb.js",
+    "peek-kb": "bin/peer-kb.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "skills",
+    "LICENSE",
+    "NOTICE",
+    "native/npm-shrinkwrap.json",
+    "native/*.mjs",
+    "native/package.json"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build",
+    "postinstall": "npm ci --prefix native --global=false --workspaces=false --omit=dev --no-audit --no-fund",
+    "test:peers": "npm run build && node --test test/peers.e2e.mjs"
+  },
+  "dependencies": {
+    "fs-native-lock": "1.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.3"
+  }
+}

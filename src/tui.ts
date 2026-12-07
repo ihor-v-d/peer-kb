@@ -1,0 +1,305 @@
+import { spawn } from 'node:child_process'
+import { homedir } from 'node:os'
+import path from 'node:path'
+import { execute } from './connection.js'
+import { Failure, parse, type Request } from './args.js'
+import { invitation } from './invite.js'
+import { Terminal, Navigation, type Row } from './terminal.js'
+
+type Vault = { vaultId: string; name: string }
+type Pending = { vaultId: string; state: string; memberCode?: string }
+type Vaults = { vaults: Vault[]; selected: string | null; pending: Pending[] }
+type Doc = {
+  sourceId: string
+  name: string
+  bytes: number
+  localIndex: string
+  indexing: string
+  mime: string
+}
+type Hit = { sourceId: string; name: string; excerpt: string; chunkId: string; page: number | null }
+const actions = [
+  ['files', 'Browse files'],
+  ['search', 'Find a passage'],
+  ['add', 'Add a file'],
+  ['share', 'Invite or approve a peer'],
+  ['switch', 'Choose a vault'],
+  ['create', 'Create a vault'],
+  ['join', 'Join with an invite'],
+  ['quit', 'Close the browser']
+]
+const size = (n: number) =>
+  n < 1024 ? n + ' B' : n < 1048576 ? Math.ceil(n / 1024) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB'
+const localPath = (p: string) =>
+  p === '~' ? homedir() : path.resolve(p.startsWith('~/') ? path.join(homedir(), p.slice(2)) : p)
+
+async function copy(text: string) {
+  const commands =
+    process.platform === 'darwin'
+      ? [['pbcopy']]
+      : process.platform === 'win32'
+        ? [['clip.exe']]
+        : [['wl-copy'], ['xclip', '-selection', 'clipboard']]
+  for (const [command, ...args] of commands) {
+    const ok = await new Promise<boolean>((resolve) => {
+      const p = spawn(command, args, {
+        stdio: ['pipe', 'ignore', 'ignore'],
+        windowsHide: true,
+        timeout: 4000
+      })
+      p.once('error', () => resolve(false))
+      p.once('exit', (code) => resolve(code === 0))
+      p.stdin.on('error', () => {})
+      p.stdin.end(text)
+    })
+    if (ok) return true
+  }
+  return false
+}
+
+export async function browser(root: string) {
+  const ui = new Terminal()
+  const request = <T>(req: Request) => execute(root, req, true) as Promise<T>
+  const cmd = <T>(...args: string[]) => request<T>(parse(['--profile', root, '--json', ...args]).req)
+  const add = (file: string, id: string | undefined, vault: string) =>
+    request<Doc>({ command: 'add', file, project: vault, requestId: id, confirmed: true, limit: 5 })
+  let notice = ''
+  async function copyView(title: string, value: string, explanation: string, timeout = 0) {
+    if (await ui.view(title, explanation + '\n\n' + value, { key: 'c', label: 'Copy' }, timeout)) {
+      notice = (await copy(value))
+        ? 'Copied to clipboard.'
+        : 'Clipboard unavailable. Select the text or use the equivalent CLI command.'
+    }
+  }
+  async function preview(d: Doc, vault: string) {
+    let body = size(d.bytes) + ' · ' + d.mime + '\nSource ' + d.sourceId + '\nIndex ' + d.localIndex
+    try {
+      body += '\n\n' + (await cmd<{ text: string }>('read', d.sourceId, '--vault', vault, '--wait', '5')).text
+    } catch (e) {
+      if ((e as Failure).code !== 'OUTPUT_REQUIRED') throw e
+      body += '\n\nExport this original to open the full file.'
+    }
+    if (await ui.view(d.name, body, { key: 'e', label: 'Export original' })) {
+      const target = localPath(await ui.ask('Save original to a new file'))
+      await cmd('read', d.sourceId, '--vault', vault, '--output', target)
+      notice = 'Saved ' + target
+    }
+  }
+  let palette = false
+  try {
+    for (;;) {
+      try {
+        const info = await cmd<Vaults>('vaults')
+        const current = info.vaults.find((v) => v.vaultId === info.selected)
+        ui.context = current?.name || ''
+        let docs: Doc[] = [],
+          rows: Row[] = []
+        if (current) {
+          docs = (await cmd<{ documents: Doc[] }>('files', '--vault', current.vaultId)).documents
+          rows = docs.map((d) => ({
+            id: d.sourceId,
+            label: d.name,
+            detail:
+              size(d.bytes) +
+              ' · ' +
+              (d.indexing === 'failed'
+                ? 'index failed'
+                : d.localIndex === 'loaded'
+                  ? 'searchable'
+                  : 'indexing')
+          }))
+          if (!docs.length) rows.push({ id: 'add', label: 'Add your first file' })
+          rows.push({ id: 'commands', label: '/ Commands' })
+        } else {
+          rows = [
+            { id: 'create', label: 'Create a vault' },
+            { id: 'join', label: 'Join with an invite' }
+          ]
+          if (info.vaults.length) rows.push({ id: 'switch', label: 'Open an existing vault' })
+        }
+        for (const p of info.pending)
+          rows.unshift({
+            id: 'pending:' + p.vaultId,
+            label: p.memberCode
+              ? 'Waiting for owner approval · show member code'
+              : 'Connecting to the inviting peer…',
+            detail: p.vaultId.slice(0, 8)
+          })
+        const heading =
+          notice ||
+          (current
+            ? docs.length
+              ? 'Files · ' + docs.length
+              : 'This vault is empty'
+            : 'Choose your first vault')
+        const options = {
+          commands: true,
+          hint: '↑ ↓  Select   Enter  Open   /  Commands   Q  Quit',
+          timeout: info.pending.length ? 2200 : 0
+        }
+        let action = palette ? 'commands' : await ui.menu(heading, rows, options)
+        palette = false
+        notice = ''
+        if (action === 'commands') {
+          const available = actions.filter(
+            ([id]) => current || ['create', 'join', 'switch', 'quit'].includes(id)
+          )
+          action = await ui.menu(
+            'Commands',
+            available.map(([id, label]) => ({ id, label: '/' + id, detail: label })),
+            { palette: true, hint: 'Type to filter   ↑ ↓  Select   Enter  Run   Esc  Back' }
+          )
+        }
+        if (action === 'quit') break
+        if (action === 'files') continue
+        if (action === 'create') {
+          const name = await ui.ask('Name your vault')
+          ui.busy('Creating vault…')
+          await cmd('create', '--', name)
+          continue
+        }
+        if (action === 'join') {
+          const input = await ui.ask('Paste a private vault invite', { secret: true })
+          ui.busy('Joining the vault…')
+          await request(invitation({ command: 'join', limit: 5, waitMs: 2000 }, input))
+          continue
+        }
+        if (action === 'switch') {
+          if (!info.vaults.length) {
+            notice = 'Create or join a vault first.'
+            continue
+          }
+          const id = await ui.menu(
+            'Open a vault',
+            info.vaults.map((v) => ({ id: v.vaultId, label: v.name, detail: v.vaultId.slice(0, 10) }))
+          )
+          await cmd('use', id)
+          continue
+        }
+        if (action.startsWith('pending:')) {
+          const p = info.pending.find((p) => 'pending:' + p.vaultId === action)!
+          if (p.memberCode) {
+            for (;;) {
+              try {
+                await copyView(
+                  'Your member code',
+                  p.memberCode,
+                  'Send this code to the owner. This vault will open after approval.',
+                  2500
+                )
+                break
+              } catch (e) {
+                if (!(e instanceof Navigation) || e.where !== 'refresh') throw e
+                if (!(await cmd<Vaults>('vaults')).pending.some((entry) => entry.vaultId === p.vaultId)) break
+              }
+            }
+          } else
+            await ui.view(
+              'Connecting',
+              'Keep the inviting peer online. This request is saved on this device.',
+              undefined,
+              2200
+            )
+          continue
+        }
+        if (!current) continue
+        const vault = current.vaultId
+        if (action === 'add') {
+          const file = localPath(await ui.ask('Path to the file to add'))
+          if (await ui.view('Share this file with ' + current.name + '?', file, {
+            key: 's',
+            label: 'Save to this vault'
+          })) {
+            ui.busy('Adding file…')
+            const result = await add(file, undefined, vault)
+            notice = 'Added ' + result.name
+          }
+        } else if (action === 'share') {
+          const what = await ui.menu('Share ' + current.name, [
+            { id: 'invite', label: 'Create an invitation' },
+            { id: 'approve', label: 'Approve a member code' }
+          ])
+          if (what === 'invite') {
+            const { invite } = await cmd<{ invite: string }>('share', '--vault', vault)
+            await copyView(
+              'Private vault invite',
+              invite,
+              'Send privately to your guest. Ask them for their member code and approve it here.'
+            )
+          } else {
+            const code = await ui.ask('Paste the member code from your guest')
+            if (
+              await ui.view('Give this person access to ' + current.name + '?', code, {
+                key: 'a',
+                label: 'Approve access'
+              })
+            ) {
+              await cmd('approve', code, '--vault', vault)
+              notice = 'Access approved.'
+            }
+          }
+        } else if (action === 'search') {
+          const query = await ui.ask('Search this vault')
+          ui.busy('Finding passages…')
+          const result = await cmd<{ hits: Hit[]; pending: string[]; failed: unknown[] }>(
+            'search',
+            '--vault',
+            vault,
+            '--wait',
+            '5',
+            '--',
+            query
+          )
+          if (!result.hits.length) {
+            notice = result.pending.length
+              ? 'Files are indexing. Try searching again shortly.'
+              : result.failed.length
+                ? 'No matches. Some files failed to index.'
+                : 'No matching passages.'
+            continue
+          }
+          const hit =
+            result.hits[
+              Number(
+                await ui.menu(
+                  'Matching passages',
+                  result.hits.map((h, i) => ({
+                    id: String(i),
+                    label: h.name,
+                    detail: h.excerpt.slice(0, 110)
+                  }))
+                )
+              )
+            ]
+          await ui.view(
+            hit.name,
+            'Source ' +
+              hit.sourceId +
+              '\nChunk ' +
+              hit.chunkId +
+              (hit.page ? '\nPage ' + hit.page : '') +
+              '\n\n' +
+              hit.excerpt
+          )
+        } else {
+          const d = docs.find((d) => d.sourceId === action)
+          if (d) await preview(d, vault)
+        }
+      } catch (e) {
+        if (e instanceof Navigation) {
+          if (e.where === 'quit') break
+          palette = e.where === 'commands'
+        } else {
+          try {
+            await ui.view('Could not complete this action', (e as Error).message)
+          } catch (nav) {
+            if (!(nav instanceof Navigation)) throw nav
+            if (nav.where === 'quit') break
+          }
+        }
+      }
+    }
+  } finally {
+    ui.close()
+  }
+}
