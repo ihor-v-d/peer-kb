@@ -12,6 +12,29 @@ export class Navigation extends Error {
 }
 type Stroke = { text: string; key: Key }
 
+function afterInputDrains(ready: () => void) {
+  let received = true
+  let next: NodeJS.Immediate
+  const onData = () => { received = true }
+  const cancel = () => {
+    clearImmediate(next)
+    process.stdin.off('data', onData)
+  }
+  const check = () => {
+    // Consecutive check phases include an I/O poll. A paste can take several polls to drain.
+    if (received || process.stdin.readableLength) {
+      received = false
+      next = setImmediate(check)
+    } else {
+      cancel()
+      ready()
+    }
+  }
+  process.stdin.on('data', onData)
+  next = setImmediate(check)
+  return cancel
+}
+
 export class Terminal {
   context = ''
   private key?: (s: Stroke) => void
@@ -54,7 +77,7 @@ export class Terminal {
   private get height() {
     return Math.max(2, (process.stdout.rows || 24) - 8)
   }
-  private draw(title: string, lines: string[], hint: string, active = -1) {
+  private draw(title: string, lines: string[], hint: string, active = -1, written?: () => void) {
     const clip = (s: string) => Array.from(flat(s)).slice(0, this.width).join('')
     const color = (s: string, n: string) => (process.env.NO_COLOR ? s : '\x1b[' + n + 'm' + s + '\x1b[0m')
     const content = [
@@ -66,20 +89,21 @@ export class Terminal {
       '',
       color(clip(hint), '90')
     ]
-    process.stdout.write('\x1b[H\x1b[J' + content.map((s) => ' ' + s).join('\r\n'))
+    process.stdout.write('\x1b[H\x1b[J' + content.map((s) => ' ' + s).join('\r\n'), written)
   }
   busy(title: string) {
     this.draw(title, [], 'Ctrl+C  Quit')
   }
   private async input<T>(
-    paint: () => void,
+    paint: (armed: boolean, written?: () => void) => void,
     handle: (s: Stroke, done: (v: T) => void) => void,
     timeout = 0,
-    requireFreshInput = false
+    confirmKey?: string
   ): Promise<T> {
     if (this.quitting) throw new Navigation('quit')
     let timer: ReturnType<typeof setTimeout> | undefined
     let repaint: NodeJS.Immediate | undefined
+    let cancelDrain: (() => void) | undefined
     try {
       return await new Promise<T>((resolve, reject) => {
         this.cancel = reject
@@ -87,9 +111,22 @@ export class Terminal {
           this.key = undefined
           resolve(v)
         }
-        this.redraw = paint
-        paint()
-        this.key = (s) => {
+        let armed = !confirmKey
+        let frame = 0
+        const redraw = () => {
+          if (armed) return paint(true)
+          cancelDrain?.()
+          const current = ++frame
+          paint(false, () => {
+            if (this.key !== receive || current !== frame) return
+            cancelDrain = afterInputDrains(() => {
+              armed = true
+              paint(true)
+            })
+          })
+        }
+        const receive = (s: Stroke) => {
+          if (!armed && s.text.toLowerCase() === confirmKey) return
           if (s.key.name === 'escape') {
             this.key = undefined
             reject(new Navigation('back'))
@@ -105,11 +142,14 @@ export class Terminal {
           if (this.key && !repaint)
             repaint = setImmediate(() => {
               repaint = undefined
-              paint()
+              redraw()
             })
         }
+        this.redraw = redraw
+        this.key = receive
+        redraw()
         const backlog = this.queued.splice(0)
-        if (!requireFreshInput) {
+        if (!confirmKey) {
           for (const stroke of backlog) this.press(stroke.text, stroke.key)
         }
         if (timeout) {
@@ -121,6 +161,7 @@ export class Terminal {
       this.key = undefined
       this.cancel = undefined
       this.redraw = undefined
+      cancelDrain?.()
       clearTimeout(timer)
       if (repaint) clearImmediate(repaint)
     }
@@ -207,7 +248,7 @@ export class Terminal {
       lines: string[] = [],
       lastWidth = -1
     return this.input<boolean>(
-      () => {
+      (armed, written) => {
         if (lastWidth !== this.width) {
           lastWidth = this.width
           lines = []
@@ -221,9 +262,11 @@ export class Terminal {
         this.draw(
           title,
           lines.slice(top, top + this.height),
-          (action ? action.key.toUpperCase() + '  ' + action.label + '   ' : '') +
+          (action && armed ? action.key.toUpperCase() + '  ' + action.label + '   ' : '') +
             (lines.length > this.height ? '↑ ↓  Scroll   ' : '') +
-            'Esc  Back'
+            'Esc  Back',
+          -1,
+          written
         )
       },
       ({ key, text }, done) => {
@@ -237,7 +280,7 @@ export class Terminal {
         else if (key.name === 'return' || text === 'q') done(false)
       },
       timeout,
-      action?.confirm
+      action?.confirm ? action.key : undefined
     )
   }
 }

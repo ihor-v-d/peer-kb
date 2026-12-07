@@ -15,6 +15,55 @@ REPO = Path(__file__).resolve().parents[1]
 CLI = REPO / 'bin' / 'peer-kb.js'
 
 
+def screen_reader(master):
+    buffer = b''
+
+    def see(text, timeout=35):
+        nonlocal buffer
+        end = time.monotonic() + timeout
+        while text.encode() not in buffer:
+            if time.monotonic() >= end:
+                raise AssertionError(f'Expected {text!r}. Last screen: {buffer[-900:]!r}')
+            if select.select([master], [], [], 0.25)[0]:
+                buffer += os.read(master, 65536)
+        buffer = buffer.split(text.encode(), 1)[1]
+
+    return see
+
+
+def input_during_layout():
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 90, 0, 0))
+    control, release = os.pipe()
+    child = subprocess.Popen(['node', REPO / 'test/terminal-confirmation-fixture.mjs', str(control)],
+                             stdin=slave, stdout=slave, stderr=slave, pass_fds=(control,))
+    os.close(control)
+    see = screen_reader(master)
+    try:
+        see('Formatting the synthetic preview')
+        os.write(master, b's')
+        assert select.select([slave], [], [], 5)[0], 'The early save key did not reach the TTY'
+        os.write(release, b'.')
+        see('S  Save reviewed text')
+        os.write(master, b' ')
+        see('S  Save reviewed text', timeout=5)
+        os.write(master, b'sr')
+        see('Save accepted')
+        see('R  Raise reviewed limit')
+        os.write(master, b' ')
+        see('R  Raise reviewed limit', timeout=5)
+        os.write(master, b'r')
+        see('Raise accepted')
+        assert child.wait(timeout=5) == 0
+    finally:
+        os.close(release)
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)
+        os.close(slave)
+        os.close(master)
+
+
 def msgvault_fixture(directory):
     archive = Path(directory) / 'archive'
     archive.mkdir()
@@ -53,17 +102,7 @@ def exercise(directory):
         return json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
 
     child = launch()
-    buffer = b''
-
-    def see(text, timeout=35):
-        nonlocal buffer
-        end = time.monotonic() + timeout
-        while text.encode() not in buffer:
-            if time.monotonic() >= end:
-                raise AssertionError(f'Expected {text!r}. Last screen: {buffer[-900:]!r}')
-            if select.select([master], [], [], 0.25)[0]:
-                buffer += os.read(master, 65536)
-        buffer = buffer.split(text.encode(), 1)[1]
+    see = screen_reader(master)
 
     def keys(text):
         os.write(master, text.encode())
@@ -118,6 +157,7 @@ def exercise(directory):
         see('Commands')
         assert len(files()['documents']) == 1
         drop_folder(escaped, 'Field kit/crew/log.md')
+        see('Save to this vault')
         keys('s')
         see('1 file in vault', timeout=180)
         other = Path(directory) / 'Night shift'
@@ -125,6 +165,7 @@ def exercise(directory):
         other_file.parent.mkdir(parents=True)
         other_file.write_text('The spare telescope lens is in the copper case.')
         drop_folder('"' + str(other) + '"', 'Night shift/crew/log.md')
+        see('Save to this vault')
         keys('s')
         see('1 file in vault', timeout=180)
         docs = files()['documents']
@@ -160,6 +201,8 @@ def exercise(directory):
         see('Paste the workspace member')
         keys('unapproved-code\ra')
         still_waiting('Approve access')
+        keys('a')
+        see('Paste the complete member code from the guest.')
         keys('\x1b')
         see('Files · 3')
         quit_browser()
@@ -180,7 +223,7 @@ def exercise(directory):
         set_message(original)
         environment.update(TMPDIR=directory, MSGVAULT_HOME=str(archive),
                            PATH=directory + os.pathsep + environment['PATH'])
-        buffer = b''
+        see = screen_reader(master)
         child = launch()
         see('Files · 3')
 
@@ -257,7 +300,7 @@ def exercise(directory):
         server = subprocess.Popen(['node', CLI, '--profile', profile, 'serve', '--json'], env=environment,
                                   stdout=subprocess.PIPE)
         assert select.select([server.stdout], [], [], 35)[0] and json.loads(server.stdout.readline())['serving']
-        buffer = b''
+        see = screen_reader(master)
         child = launch()
         see('Files · 4')
         staged = review_history('Save to this vault')
@@ -276,7 +319,7 @@ def exercise(directory):
         quit_browser()
         assert server.poll() is None
 
-        buffer = b''
+        see = screen_reader(master)
         child = launch()
         see('Files · 5')
         endpoint = profile / 'endpoint.json'
@@ -311,6 +354,7 @@ def exercise(directory):
 
 
 if __name__ == '__main__':
+    input_during_layout()
     with tempfile.TemporaryDirectory(prefix='peer-kb-terminal-') as tmp:
         exercise(tmp)
     print('Terminal onboarding, navigation, fresh confirmations, folder and MsgVault imports, capacity, and attached browser checks passed.')
