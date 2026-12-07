@@ -1,5 +1,15 @@
 # Verification
 
+## Measure retrieval on your own documents
+
+Build the CLI with `npm run build`, then run:
+
+```sh
+python3 test/labelled-retrieval.py ./documents ./questions.csv
+```
+
+The CSV needs four columns: `file`, `question`, `answer in the file?` and `source quote`. Keep it outside the documents folder. Mark answerable rows with `yes`. The runner creates a temporary vault, searches the indexed documents and reports how often the expected source ranks first or in the top five. It also checks whether a top-five passage contains the reference quotation.
+
 ## Folder import, 4 December 2026
 
 On macOS arm64, the installed **peer-kb 0.1.1** imported a folder containing Markdown, two PDFs, a Word document in a subfolder and a ZIP. After the process closed, fresh searches found the expected text in the Markdown, the text PDF (page 1) and the Word document. Each result had its original relative path, source ID and chunk ID. Core reported “no extractable text” for the blank PDF. The original was still available. The preview identified the ZIP as unsupported.

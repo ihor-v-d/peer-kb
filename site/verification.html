@@ -12,7 +12,8 @@
     <nav aria-label="Main"><a class="home-link" href="index.html">Overview</a><a href="how-it-works.html">How it works</a><a href="guide.html">Setup</a></nav>
   </div></header>
   <div class="wrap docs-wrap"><aside class="docs-side"><details open><summary>On this page</summary><nav aria-label="On this page">
-    <p class="kicker">On this page</p><a href="#folder-import-4-december-2026">Folder import, 4 December 2026</a>
+    <p class="kicker">On this page</p><a href="#measure-retrieval-on-your-own-documents">Measure retrieval on your own documents</a>
+<a href="#folder-import-4-december-2026">Folder import, 4 December 2026</a>
 <a href="#vault-release-4-december-2026">Vault release, 4 December 2026</a>
 <a href="#earlier-compatibility-checks-1-december-2026">Earlier compatibility checks, 1 December 2026</a>
 <a href="#workbench-round-trip">Workbench round trip</a>
@@ -21,6 +22,11 @@
 <a href="#agent-handoff">Agent handoff</a>
 <a href="#reproduce-the-checks">Reproduce the checks</a><a class="source-link" href="../docs/verification.md">View Markdown <span aria-hidden="true">↗</span></a>
     </nav></details></aside><main id="main" class="docs-content"><h1 id="verification">Verification</h1>
+<h2 id="measure-retrieval-on-your-own-documents">Measure retrieval on your own documents</h2>
+<p>Build the CLI with <code>npm run build</code>, then run:</p>
+<pre><code class="language-sh">python3 test/labelled-retrieval.py ./documents ./questions.csv
+</code></pre>
+<p>The CSV needs four columns: <code>file</code>, <code>question</code>, <code>answer in the file?</code> and <code>source quote</code>. Keep it outside the documents folder. Mark answerable rows with <code>yes</code>. The runner creates a temporary vault, searches the indexed documents and reports how often the expected source ranks first or in the top five. It also checks whether a top-five passage contains the reference quotation.</p>
 <h2 id="folder-import-4-december-2026">Folder import, 4 December 2026</h2>
 <p>On macOS arm64, the installed <strong>peer-kb 0.1.1</strong> imported a folder containing Markdown, two PDFs, a Word document in a subfolder and a ZIP. After the process closed, fresh searches found the expected text in the Markdown, the text PDF (page 1) and the Word document. Each result had its original relative path, source ID and chunk ID. Core reported “no extractable text” for the blank PDF. The original was still available. The preview identified the ZIP as unsupported.</p>
 <p>A real-terminal test dropped a folder path containing a space, cancelled the preview, verified that nothing was added, then repeated the drop and saved it. A native test used two Markdown files with the same basename in different folders and verified stable source IDs on retry. Another peer retrieved a nested document by its source ID and found the cited passage after joining the vault. Previewing a file against a running 0.1.0 peer returned a restart instruction and left its vault empty.</p>
