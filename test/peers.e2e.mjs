@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { promises as fs } from 'node:fs'
 import { setTimeout as pause } from 'node:timers/promises'
 import os from 'node:os'
@@ -284,11 +285,8 @@ test(
     revoke.stderr.on('data', (data) => {
       diagnostic += data
     })
-    const exit = new Promise((resolve, reject) => {
-      revoke.once('error', reject)
-      revoke.once('exit', resolve)
-    })
-    assert.equal(await exit, 0, diagnostic)
+    const [exitCode] = await once(revoke, 'exit')
+    assert.equal(exitCode, 0, diagnostic)
     await waitFor(
       async () => !(await run(ben, 'projects')).projects.some((p) => p.projectId === projectId),
       'revocation'

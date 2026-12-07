@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { promises as fs } from 'node:fs'
 import { setTimeout as pause } from 'node:timers/promises'
 import os from 'node:os'
@@ -96,13 +97,7 @@ test('partial, stalled and withdrawn originals close streams and leave no file b
   job.stderr.on('data', (d) => {
     log += d
   })
-  assert.equal(
-    await new Promise((resolve, reject) => {
-      job.on('error', reject)
-      job.on('exit', resolve)
-    }),
-    0,
-    log
-  )
+  const [exitCode] = await once(job, 'exit')
+  assert.equal(exitCode, 0, log)
   assert.deepEqual(await fs.readdir(dir), [])
 })

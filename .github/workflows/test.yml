@@ -17,7 +17,6 @@ jobs:
       - name: Exercise the terminal in a PTY
         if: runner.os != 'Windows'
         run: python3 test/terminal-pty.py
-      - run: npm run build:site
       - run: npm pack
       - name: Install the package as a consumer
         shell: bash

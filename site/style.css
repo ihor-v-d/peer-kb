@@ -13,7 +13,6 @@
 :root {
   color-scheme: dark;
   --dark: #161718;
-  --dark2: #1e1f20;
   --ink: #f2f3f3;
   --dim: #b5bcba;
   --mint: #16e3c1;
@@ -331,9 +330,6 @@ p {
   font-size: 19px;
   color: var(--ink);
   letter-spacing: -1px;
-}
-.footer-inner > a:last-child {
-  margin-left: auto;
 }
 .docs-body {
   background: var(--paper);
@@ -915,12 +911,6 @@ p {
   border-top: 1px solid #bbc6be;
   padding-top: 16px;
   color: var(--green);
-}
-.docs-side .subsection {
-  border-left: 1px solid #aebdb2;
-  padding: 3px 0 3px 12px;
-  margin: 0 0 5px 2px;
-  font-weight: 400;
 }
 
 .footer-inner nav {
