@@ -21,6 +21,8 @@ const mimeTypes = {
 export const mimeFor = (name) => mimeTypes[path.extname(name).toLowerCase()] || 'application/octet-stream'
 export const stamp = (st) => [st.dev, st.ino, st.size, Math.trunc(st.mtimeMs), Math.trunc(st.ctimeMs)].join(':')
 export const hash = (parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+// Node's native resolver expands Windows short paths the same way as the transfer's asynchronous check.
+const realpath = fs.realpathSync.native ?? fs.realpathSync
 
 function probe(file, name, st) {
   if (!st.isFile()) return 'Not a regular file'
@@ -40,13 +42,13 @@ function probe(file, name, st) {
 }
 
 export function planImport(input, profile) {
-  const root = fs.realpathSync(input)
+  const root = realpath(input)
   const stat = fs.statSync(root)
   const folder = stat.isDirectory()
   const name = path.basename(input) || path.basename(root)
   const files = []
   const skipped = []
-  const profileDir = fs.realpathSync(profile)
+  const profileDir = realpath(profile)
   const relative = path.relative(profileDir, root)
   if (
     relative === '' ||
