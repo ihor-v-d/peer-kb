@@ -1,0 +1,63 @@
+name: Publish release package
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check release identity
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          test "$GITHUB_REF_NAME" = "v$version"
+          npm pkg set repository.type=git "repository.url=git+https://github.com/$GITHUB_REPOSITORY.git"
+          echo "ARCHIVE=peer-kb-$version.tgz" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npm pack
+      - name: Attach the packed file to this release
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { createHash } = require('node:crypto');
+            const name = process.env.ARCHIVE;
+            const data = fs.readFileSync(name);
+            const release_id = context.payload.release.id;
+            const params = { ...context.repo, release_id };
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, params);
+            const existing = assets.find(asset => asset.name === name);
+            if (existing) {
+              const digest = 'sha256:' + createHash('sha256').update(data).digest('hex');
+              if (existing.digest !== digest) throw Error('A different package already exists on this release.');
+            } else {
+              await github.rest.repos.uploadReleaseAsset({ ...params, name, data });
+            }
+      - name: Publish the identical archive to npm
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          const { name, version } = JSON.parse(readFileSync('package.json'));
+          const archive = process.env.ARCHIVE;
+          const response = await fetch('https://registry.npmjs.org/' + name + '/' + version);
+          if (response.status === 404) {
+            execFileSync('npm', ['publish', archive, '--access', 'public', '--provenance'], { stdio: 'inherit' });
+          } else {
+            if (!response.ok) throw Error('Registry returned ' + response.status);
+            const integrity = 'sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64');
+            if ((await response.json()).dist.integrity !== integrity) throw Error('The published version has different bytes.');
+          }
+          JS
