@@ -82,6 +82,8 @@ Workbench is the end-user desktop/mobile application. Core owns the account, dev
 
 The implemented path is **create or join a vault → browse or add a source → search → verify a citation**. In the terminal, a person can select a file, approve a guest or review a message snapshot. Agent skills use the same local CLI with JSON output. Each newly created vault has its own native workspace and project, so an invitation can grant access to that vault alone. A running terminal or foreground server keeps the peer available for short-lived callers via private IPC. The local `allow-add` switch records a participant’s consent to unattended imports. Core governs distributed membership and writer permissions.
 
+The verification matrix covers packaged installation, real cross-peer reads, failures, original-byte availability, an exported note, isolated Workbench pairing and native platforms. The repository README lists terminal commands and agent examples. [Verification record](verification.md) · [Setup guide](guide.md)
+
 ## Release plan
 
 1. **Establish compatibility.** Pin the desktop package family and exercise a real stock Desktop → CLI → Desktop round trip in a project with zero chats. Keep the identity and native document records intact.

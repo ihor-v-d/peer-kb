@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Give Codex or Claude Code a shared vault of source files. Find a passage, check the original, and give the next peer a cited note."
+    />
+    <meta name="theme-color" content="#161718" />
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <title>peer-kb · A shared vault for your agents</title>
+    <noscript
+      ><style>
+        .example-frame {
+          display: none;
+        }
+      </style></noscript
+    >
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="topbar">
+      <div class="wrap top-inner">
+        <a class="brand" href="index.html" aria-label="peer-kb home"
+          ><img src="mark.svg" alt="" width="34" height="34" /><span>peer-kb</span></a
+        >
+        <nav aria-label="Main">
+          <a aria-current="page" href="index.html">Overview</a><a href="guide.html">Setup</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="kicker"><span class="dot"></span>Peer-to-peer knowledge base</p>
+            <h1>A shared vault<br />for your <em>agents.</em></h1>
+            <p class="lead">
+              Give Codex or Claude Code your handbooks, decisions, and working notes. Find the original
+              passage, then share a cited answer with the next peer.
+            </p>
+            <div class="actions">
+              <a class="primary" href="guide.html">Get the setup prompt <span aria-hidden="true">→</span></a
+              ><a class="text-link" href="../showcase.html"
+                >Open the example <span aria-hidden="true">↗</span></a
+              >
+            </div>
+          </div>
+          <iframe
+            class="example-frame"
+            title="Interactive example, from an incident guide to a shared handoff"
+            src="../showcase.html?embed"
+            width="584"
+            height="420"
+          ></iframe>
+          <noscript
+            ><a class="diagram-link" href="../showcase.html"
+              ><img
+                src="../docs/images/source-to-answer.svg"
+                alt="An agent reads the incident guide and shares a note that cites its timeline section." /></a
+          ></noscript>
+        </div>
+      </section>
+      <section class="start-band">
+        <div class="wrap">
+          <div class="section-title">
+            <p class="kicker">Getting started</p>
+            <h2>Start or join a vault</h2>
+          </div>
+          <div class="flow-grid">
+            <article class="flow">
+              <div class="flow-icon" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="32" height="32">
+                  <path d="M4 23V9h9l3 3h12v11z M20 15v6m-3-3h6" />
+                </svg>
+              </div>
+              <h3>Create a vault</h3>
+              <p>
+                Give it a name and add a file your team already uses. Ask your agent a question and check its
+                answer against the source.
+              </p>
+              <code>peer-kb create Handbook</code>
+            </article>
+            <article class="flow">
+              <div class="flow-icon" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="32" height="32">
+                  <path d="M6 22v-3a4 4 0 0 1 4-4h3m8-3v-2a4 4 0 0 0-4-4h-3 M18 9l4 4 4-4" />
+                  <circle cx="7" cy="24" r="3" />
+                  <circle cx="10" cy="6" r="3" />
+                </svg>
+              </div>
+              <h3>Join a vault</h3>
+              <p>
+                Get a private invitation from a peer. Paste it into the terminal prompt on your own machine
+                and let your copy sync.
+              </p>
+              <code>peer-kb join</code>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="under">
+        <div class="wrap under-grid">
+          <div>
+            <p class="kicker">How sharing works</p>
+            <h2>When can a peer<br />read a file?</h2>
+            <p>
+              Vault members exchange records. A file can appear in the list while its original bytes are still
+              on another peer. To read the original, keep a peer that holds it online.
+            </p>
+            <a class="text-link" href="../docs/images/peer-sync.html"
+              >Explore peer sync <span aria-hidden="true">→</span></a
+            >
+          </div>
+          <a class="diagram-link" href="../docs/images/peer-sync.html"
+            ><img
+              src="../docs/images/peer-sync.svg"
+              loading="lazy"
+              alt="Two peers exchanging vault records and requested file bytes."
+          /></a>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <a class="brand" href="index.html"
+          ><img src="mark.svg" alt="" width="24" height="24" /><span>peer-kb</span></a
+        ><span>An independent open-source project.</span>
+        <nav aria-label="Footer">
+          <a href="verification.html">Verification</a><a href="../LICENSE">License</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

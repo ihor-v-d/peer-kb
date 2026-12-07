@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161718"><title>Set up with your agent · peer-kb</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body class="setup-body">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="wrap top-inner">
+    <a class="brand" href="index.html" aria-label="peer-kb home"><img src="mark.svg" alt="" width="34" height="34"><span>peer-kb</span></a>
+    <nav aria-label="Main"><a href="index.html">Overview</a><a href="guide.html" aria-current="page">Setup</a></nav>
+  </div></header>
+  <main class="setup-main" id="main">
+  <h1>Set up <em>peer-kb</em></h1>
+  <p class="setup-lead">Paste this into Claude Code or Codex.</p>
+  <div class="prompt-card"><p class="prompt-preview">Install peer-kb and its skill for this agent. Help me create or join my first vault.</p></div>
+  <div class="setup-controls">
+    <button class="primary setup-copy" type="button" id="copy-prompt" aria-label="Copy setup prompt" hidden><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19"><path d="M8 8h12v13H8zM4 16H2V3h12v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Copy setup prompt</span></button>
+    <p id="copy-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  </div>
+  <details class="prompt-details" id="prompt-details"><summary>View full prompt</summary>
+    <label for="setup-prompt">Full setup prompt</label>
+    <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. Check peer-kb --version. If peer-kb is missing or older than 0.1.0, install or upgrade it from this source.
+
+Install the pinned npm release.
+npm install --global peer-kb@0.1.0
+
+In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.
+
+Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create &quot;&lt;chosen name&gt;&quot; --json with that name as one literal argument. For an invitation, have me run peer-kb join in my own terminal and enter it at the private prompt. Never ask me to paste an invitation into this conversation.</textarea>
+    <p id="install-source">Version 0.1.0 from npm.</p>
+  </details>
+  <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text. For a local preview, copy the address of the <a href="../peer-kb-0.1.0.tgz">matching local archive</a> and give your agent that file or URL as its installation source.</p></noscript>
+  <script type="application/json" id="setup-build">{"version":"0.1.0","archive":"peer-kb-0.1.0.tgz","hostedInstall":"Install the pinned npm release.\nnpm install --global peer-kb@0.1.0","repository":null,"localPreview":true}</script>
+  <script src="setup.js" defer></script>
+</main>
+  <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html">Verification</a><a href="../LICENSE">License</a></nav></div></footer>
+</body>
+</html>

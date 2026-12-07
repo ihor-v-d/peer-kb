@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161718"><title>Verification · peer-kb</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body class="docs-body">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="wrap top-inner">
+    <a class="brand" href="index.html" aria-label="peer-kb home"><img src="mark.svg" alt="" width="34" height="34"><span>peer-kb</span></a>
+    <nav aria-label="Main"><a href="index.html">Overview</a><a href="guide.html">Setup</a></nav>
+  </div></header>
+  <div class="wrap docs-wrap"><aside class="docs-side"><details open><summary>On this page</summary><nav aria-label="On this page">
+    <p class="kicker">On this page</p><a href="#vault-release-4-december-2026">Vault release, 4 December 2026</a>
+<a href="#earlier-compatibility-checks-1-december-2026">Earlier compatibility checks, 1 December 2026</a>
+<a href="#workbench-round-trip">Workbench round trip</a>
+<a href="#search-while-disconnected">Search while disconnected</a>
+<a href="#time-to-a-cited-result">Time to a cited result</a>
+<a href="#agent-handoff">Agent handoff</a>
+<a href="#reproduce-the-checks">Reproduce the checks</a><a class="source-link" href="../docs/verification.md">View Markdown <span aria-hidden="true">↗</span></a>
+    </nav></details></aside><main id="main" class="docs-content"><h1 id="verification">Verification</h1>
+<h2 id="vault-release-4-december-2026">Vault release, 4 December 2026</h2>
+<p>The following checks used the peer-kb 0.1.0 package on Apple silicon with Node.js 22.23.4. Vault and message fixtures were synthetic.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>What ran</th>
+<th>Observed result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Setup prompt from the guide</td>
+<td>Codex 0.173.0 and Claude Code 2.1.336 each installed the local archive in a clean npm prefix, installed their skill, and created a named vault. Repeating setup selected the same vault on each profile.</td>
+</tr>
+<tr>
+<td>Terminal and two real peers</td>
+<td>Opening the bare command offered create or join. The file browser previewed imported text and suggested slash commands. A guest reopened a pending invitation, received the owner&#39;s grant and searched the selected vault. A second private vault stayed inaccessible. The two peers exchanged an original and a derived note and observed revocation.</td>
+</tr>
+<tr>
+<td>MsgVault 0.26.0, Telegram</td>
+<td>The real importer loaded 125 synthetic messages. Selecting 3 February 2025 produced a 15-message preview. Saving that selection twice left one document. Another peer without MsgVault downloaded identical bytes and found the passage “seventeen minutes”, chunk <code>docidx-3ce23847c2525228:0</code>.</td>
+</tr>
+<tr>
+<td>MsgVault 0.26.0, email</td>
+<td>Account-scoped search located a two-message test thread. A date range selected one message. The preview contained its plain-text body and omitted the HTML alternative, recipients and Bcc fields.</td>
+</tr>
+<tr>
+<td>Setup page and showcase</td>
+<td>Rendered the pages at widths from 320 to 1440 pixels. Checked the copy confirmation, the selected-text fallback when the clipboard is unavailable, the reduced-motion view, the local archive URL and links in a site hosted under a path prefix.</td>
+</tr>
+</tbody></table>
+</div>
+<p>Both agents were given the same small <code>observatory.md</code> fixture in separate vaults. Search returned the calibration interval of <strong>thirty-seven hours</strong> and the <strong>silver quartz</strong> reference. Claude’s source was <code>7dac7512-63f5-4761-b7da-0958a4254c37</code>, chunk <code>docidx-f1a4fe0a529d5704:0</code>. The Codex sandbox retrieved source <code>5934857e-36f3-4622-bb1d-9b9f10a7f884</code>, chunk <code>docidx-5924faf99156f605:0</code>, using its writable profile while the shared model cache was read-only. Source and chunk IDs differ because each agent imported an independent copy. A one-shot CLI upload also completed indexing before closing and a fresh process found the passage.</p>
+<h2 id="earlier-compatibility-checks-1-december-2026">Earlier compatibility checks, 1 December 2026</h2>
+<p>These runs used the earlier executable name and the same pinned QVAC release family. Linux and the Workbench desktop results below describe that build. Windows remains unverified.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>macOS arm64, Node 22.23.4</td>
+<td>Actual QVAC Core and Harness started, persisted identities and returned semantic results from the local embedding model.</td>
+</tr>
+<tr>
+<td>QVAC Workbench desktop 0.22.0, macOS</td>
+<td>Downloaded the released image, opened it with temporary app and Core storage, completed onboarding without downloading a chat model, and paired the CLI using Settings → Devices → Add a device.</td>
+</tr>
+<tr>
+<td>Independent CLI participants</td>
+<td>Two separate profiles joined over stock discovery. The second had no project before a grant. After the grant both returned the same handbook source and chunk IDs.</td>
+</tr>
+<tr>
+<td>Codex CLI 0.172.0 and Claude Code 2.1.333</td>
+<td>Both used the skill and the installed command against the synthetic Handbook project. Both returned €300, the correct original filename, source ID and chunk ID. Claude also wrote and added a sourced Markdown note at the user&#39;s explicit request.</td>
+</tr>
+<tr>
+<td>Linux x64</td>
+<td>Installed a packed npm tarball into a clean Node 22 Debian container running amd64 under OrbStack on Apple silicon. The installed command created a workspace/project, reopened the same profile, listed documents, imported a text source, returned a semantic hit and verified the exported original byte-for-byte.</td>
+</tr>
+<tr>
+<td>Windows x64</td>
+<td>The repository includes a Windows Server 2022 native test and package-install job. A Windows result is pending.</td>
+</tr>
+</tbody></table>
+</div>
+<h2 id="workbench-round-trip">Workbench round trip</h2>
+<p>Workbench created <strong>Workbench Handbook</strong>, a project with zero chats. The paired CLI listed it and selected its native project ID. The desktop&#39;s <strong>Project → Knowledge base → Add files</strong> action imported a four-page PDF of 1,461 bytes. The paired CLI retrieved a semantic passage containing the fixture&#39;s <strong>417 euros</strong> allowance. It saved the original through <code>read --output</code>, and the saved bytes matched the PDF supplied to Workbench. A Markdown note added with the CLI then appeared beside the PDF in the stock desktop knowledge panel. This exercised the native UI and two distinct Corestores.</p>
+<p>The short-page fixture also identified a citation limit. The travel sentence was on physical page 4, while Core returned one passage spanning all four pages with page 1 as its anchor. The CLI preserves the page attached to the native chunk. Verify the original for precise page quotations. A source/chunk citation can be exact even when its page anchor covers a larger passage.</p>
+<p>A deletion in the desktop knowledge panel then propagated to the paired CLI. The removed PDF disappeared from results, and a request with its retained source ID returned <code>SOURCE_NOT_FOUND</code>. Another independently added document remained visible.</p>
+<h2 id="search-while-disconnected">Search while disconnected</h2>
+<p>The macOS peer reopened its existing profile and searched previously replicated documents with outbound IP traffic blocked except loopback. The cached model and passages returned the expected source. Running with an OS policy that forbids even local socket activity prevented the native networking layer from starting. Tools that sandbox local agents must permit local IPC.</p>
+<p>A second isolation check ran on Linux x64. After retrieving, exporting and searching a source with a real embedding model, the warm peer stopped. The Docker bridge was disconnected, and a fresh CLI process reopened the stored profile and returned the same seven-day passage and chunk ID. This also exercised the public package installer outside the source checkout.</p>
+<h2 id="time-to-a-cited-result">Time to a cited result</h2>
+<p>On this Apple silicon machine, a project contained two small, already indexed Markdown documents. Timing included launching the Node CLI, loading its selected profile, embedding the query and receiving JSON. The first call to a newly started foreground peer took 1.064 s. The next nine took 45–57 ms, with a median of 47 ms. Three separate one-shot processes took 4.28–6.03 s including shutdown. Both paths returned the same two source IDs. This is a small local measurement. Corpus size, model residency, hardware and index catch-up affect the timings.</p>
+<h2 id="agent-handoff">Agent handoff</h2>
+<p>The synthetic source stated that Crimson Finch staff can claim €300 per calendar year. Both agents returned <code>handbook.md</code>, source <code>4a84a767-8aae-4e23-9241-5f6dbc115e0a</code>, chunk <code>docidx-f0eac97dd0ba6591:0</code>. These IDs identify the fixture only. Codex&#39;s first sandboxed run lost the profile environment variable and tried its default home. Supplying the intended <code>--profile</code> explicitly and allowing local IPC produced the cited answer. Claude&#39;s opt-in import returned a different source ID for its derived note. No generative model was loaded by peer-kb to produce either answer.</p>
+<h2 id="reproduce-the-checks">Reproduce the checks</h2>
+<pre><code class="language-sh">npm ci
+npm test
+npm run test:peers
+python3 test/terminal-pty.py
+npm run build:site
+npm pack
+</code></pre>
+<p>Install the resulting tarball into a clean npm prefix to exercise the consumer path. The native runtime has a separate, pinned install because npm applies overrides from the installation root. The archive contains the native dependency manifest and lock. The installer fetches the platform dependencies.</p>
+<p>The PTY check runs on macOS and Linux. For a manual peer exchange, open two terminals with different <code>--profile</code> directories. Create a vault on one, use <code>/share</code>, join on the other, and give the guest’s member code to the owner for <code>/approve</code>. Compare source IDs, citations and a hash of the exported original. Stop the supplying peer before checking what the guest already holds. To verify another Workbench release, repeat the desktop upload, CLI search and byte comparison, then check that a CLI upload appears in the desktop.</p>
+<p>The local Node suite checks the command contract, membership and artifact filters, original-availability reporting, native upload retries and conflicts, overlapping requests, new-file-only export, partial and stalled transfers, a source withdrawn mid-read, cold reopening and both skill installers. The separate <code>test:peers</code> suite creates two real profiles. It verifies pre-grant denial, grant, semantic retrieval, original reads, a derived note returning to its author, and revocation learned after the reader has cached the source. It uses stock networking and a real embedding model. The CI workflow runs the native tests, docs build and packed installation on the three named platforms. Record the result on each runner before expanding the support matrix.</p>
+</main></div>
+    <script>
+      const menu = document.querySelector('.docs-side details');
+      const desktop = matchMedia('(min-width:701px)');
+      function sizeMenu() { menu.open = desktop.matches; }
+      sizeMenu(); desktop.addEventListener('change', sizeMenu);
+    </script>
+  <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html" aria-current="page">Verification</a><a href="../LICENSE">License</a></nav></div></footer>
+</body>
+</html>

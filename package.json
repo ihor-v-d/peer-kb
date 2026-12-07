@@ -12,11 +12,15 @@
     "bin",
     "dist",
     "skills",
+    "README.md",
     "LICENSE",
     "NOTICE",
     "native/npm-shrinkwrap.json",
     "native/*.mjs",
-    "native/package.json"
+    "native/package.json",
+    "docs",
+    "site",
+    "showcase.html"
   ],
   "engines": {
     "node": ">=22.12.0"
@@ -24,7 +28,8 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test test/*.test.mjs",
-    "prepack": "npm run build",
+    "prepack": "npm run build && npm run build:site",
+    "build:site": "node site/build.mjs",
     "postinstall": "npm ci --prefix native --global=false --workspaces=false --omit=dev --no-audit --no-fund",
     "test:peers": "npm run build && node --test test/peers.e2e.mjs"
   },
@@ -33,6 +38,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "marked": "16.4.2",
     "typescript": "~5.9.3"
   }
 }
