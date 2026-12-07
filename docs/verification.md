@@ -32,7 +32,7 @@ Both agents were given the same small `observatory.md` fixture in separate vault
 
 ## Earlier compatibility checks, 1 December 2026
 
-These runs used the earlier executable name and the same pinned QVAC release family. Linux and the Workbench desktop results below describe that build. Windows remains unverified.
+These runs used the earlier executable name and the same pinned QVAC release family. For the latest macOS, Linux and Windows results, see the [public test runs on main](https://github.com/ihor-v-d/peer-kb/actions/workflows/test.yml?query=branch%3Amain).
 
 | Environment | Result |
 | --- | --- |
@@ -41,7 +41,7 @@ These runs used the earlier executable name and the same pinned QVAC release fam
 | Independent CLI participants | Two separate profiles joined over stock discovery. The second had no project before a grant. After the grant both returned the same handbook source and chunk IDs. |
 | Codex CLI 0.172.0 and Claude Code 2.1.333 | Both used the skill and the installed command against the synthetic Handbook project. Both returned €300, the correct original filename, source ID and chunk ID. Claude also wrote and added a sourced Markdown note at the user's explicit request. |
 | Linux x64 | Installed a packed npm tarball into a clean Node 22 Debian container running amd64 under OrbStack on Apple silicon. The installed command created a workspace/project, reopened the same profile, listed documents, imported a text source, returned a semantic hit and verified the exported original byte-for-byte. |
-| Windows x64 | The repository includes a Windows Server 2022 native test and package-install job. A Windows result is pending. |
+| Windows x64 | The current Windows Server 2022 job runs the native tests, installs the packed CLI and uses it to create a fresh vault. |
 
 ## Workbench round trip
 

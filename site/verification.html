@@ -63,7 +63,7 @@
 </div>
 <p>Both agents were given the same small <code>observatory.md</code> fixture in separate vaults. Search returned the calibration interval of <strong>thirty-seven hours</strong> and the <strong>silver quartz</strong> reference. Claude’s source was <code>7dac7512-63f5-4761-b7da-0958a4254c37</code>, chunk <code>docidx-f1a4fe0a529d5704:0</code>. The Codex sandbox retrieved source <code>5934857e-36f3-4622-bb1d-9b9f10a7f884</code>, chunk <code>docidx-5924faf99156f605:0</code>, using its writable profile while the shared model cache was read-only. Source and chunk IDs differ because each agent imported an independent copy. A one-shot CLI upload also completed indexing before closing and a fresh process found the passage.</p>
 <h2 id="earlier-compatibility-checks-1-december-2026">Earlier compatibility checks, 1 December 2026</h2>
-<p>These runs used the earlier executable name and the same pinned QVAC release family. Linux and the Workbench desktop results below describe that build. Windows remains unverified.</p>
+<p>These runs used the earlier executable name and the same pinned QVAC release family. For the latest macOS, Linux and Windows results, see the <a href="https://github.com/ihor-v-d/peer-kb/actions/workflows/test.yml?query=branch%3Amain">public test runs on main</a>.</p>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -93,7 +93,7 @@
 </tr>
 <tr>
 <td>Windows x64</td>
-<td>The repository includes a Windows Server 2022 native test and package-install job. A Windows result is pending.</td>
+<td>The current Windows Server 2022 job runs the native tests, installs the packed CLI and uses it to create a fresh vault.</td>
 </tr>
 </tbody></table>
 </div>
