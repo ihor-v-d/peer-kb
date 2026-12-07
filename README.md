@@ -61,8 +61,8 @@ npm test
 npm run test:peers
 ```
 
-Open `site/guide.html` next to the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.2.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
+Open `site/guide.html` in the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.3.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
 
-A published GitHub release tagged `v<package version>` runs `release.yml`. It tests, packs once, attaches that tarball to the release, and publishes the same bytes to npm. Configure the repository as an npm trusted publisher for that workflow before a public release. The hosted guide derives its GitHub fallback from the repository at build time. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+A GitHub release tagged `v<package version>` runs `release.yml`. It tests the package and attaches the tarball to that release. The guide uses the release from the repository it was built for, or builds from the checkout you select. To also publish the same archive to npm, first establish ownership of the package, configure this repository as its trusted publisher, and set the repository variable `PUBLISH_TO_NPM` to `true`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 [Apache 2.0](LICENSE). Downloaded model weights retain their own license terms.

@@ -23,12 +23,12 @@
           '\\',
         )
       const quoted = "'" + filename.replaceAll("'", windows ? "''" : "'\\''") + "'"
-      install = `Use this local archive on the same computer${windows ? ' in PowerShell' : ''}.\nnpm install --global ${quoted}\nIf the archive is unavailable, report its path.`
+      install = `Use this local archive on the same computer${windows ? ' in PowerShell' : ''}.\nnpm install --global ${quoted}\nIf the archive is unavailable, build it first. ${build.checkoutInstall}`
       source.textContent = `Local file preview · Archive on this computer · v${build.version}`
     } else {
       // A URL is a package spec. Quoting keeps path punctuation out of the shell.
       const url = archive.href.replaceAll("'", '%27')
-      install = `Install the archive from this local preview server. Use PowerShell on Windows.\nnpm install --global '${url}'\nIf the archive is unavailable, report its URL.`
+      install = `Install the archive from this local preview server.\nnpm install --global '${url}'\nIf the archive is unavailable, build it first. ${build.checkoutInstall}`
       source.textContent = `Local server preview · Keep this server running during setup · v${build.version}`
     }
     field.value = field.defaultValue.replace(build.hostedInstall, () => install)

@@ -45,6 +45,7 @@ jobs:
               await github.rest.repos.uploadReleaseAsset({ ...params, name, data });
             }
       - name: Publish the identical archive to npm
+        if: vars.PUBLISH_TO_NPM == 'true'
         run: |
           node --input-type=module <<'JS'
           import { readFileSync } from 'node:fs';

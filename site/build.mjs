@@ -22,7 +22,7 @@ function escapeText(value) {
 }
 
 function githubRepository() {
-  const slug = /^[a-z\d][a-z\d-]*\/[\w.-]+$/i
+  const slug = /^[a-z\d][a-z\d-]*\/(?!\.{1,2}$)[\w.-]+$/i
   const supplied = (process.env.GITHUB_REPOSITORY || '').trim()
   if (slug.test(supplied)) return supplied
   let origin
@@ -53,13 +53,14 @@ function githubRepository() {
 
 const repository = githubRepository()
 const archive = `peer-kb-${version}.tgz`
-const tag =
-  process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME === version ? version : `v${version}`
 const release = repository
-  ? `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(archive)}`
+  ? `https://github.com/${repository}/releases/download/v${version}/${archive}`
   : null
-const hostedInstall = `Install the pinned npm release.\nnpm install --global peer-kb@${version}${release ? `\nIf npm cannot supply that version, use the matching GitHub release archive.\nnpm install --global ${release}` : ''}`
-const introduction = `Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. Check peer-kb --version. If peer-kb is missing or older than ${version}, install or upgrade it from this source.`
+const checkoutInstall = `From the peer-kb checkout I selected, check that package.json names peer-kb ${version}. Run npm ci, then npm pack, then npm install --global ./${archive}. If you need the checkout path, ask me for it.`
+const hostedInstall = release
+  ? `Install the release archive from this repository.\nnpm install --global '${release}'\nIf the release is unavailable, build it locally. ${checkoutInstall}`
+  : checkoutInstall
+const introduction = `Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. You may reuse a current copy installed from my selected checkout or its release. Otherwise install from the source below before running peer-kb. Check peer-kb --version after installation.`
 const agentSetup =
   'In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.'
 const firstVault =
@@ -101,11 +102,11 @@ const guide = frame(
   <details class="prompt-details" id="prompt-details"><summary>View full prompt</summary>
     <label for="setup-prompt">Full setup prompt</label>
     <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">${escapeText(prompt)}</textarea>
-    <p id="install-source">Version ${escapeText(version)} from npm.</p>
+    <p id="install-source">${release ? `Release from ${escapeText(repository)}` : 'Build from your selected checkout'} · v${escapeText(version)}</p>
   </details>
   <p class="setup-next"><a class="text-link" href="how-it-works.html#agent">Already set up? See which skill to use.</a></p>
   <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text.${publicDir ? '' : ` For a local preview, copy the address of the <a href="../${encodeURIComponent(archive)}">matching local archive</a> and give your agent that file or URL as its installation source.`}</p></noscript>
-  <script type="application/json" id="setup-build">${JSON.stringify({ version, archive, hostedInstall, repository, localPreview: !publicDir }).replaceAll('<', '\\u003c')}</script>
+  <script type="application/json" id="setup-build">${JSON.stringify({ version, archive, hostedInstall, checkoutInstall, localPreview: !publicDir }).replaceAll('<', '\\u003c')}</script>
   <script src="setup.js" defer></script>
 </main>`,
   'setup',

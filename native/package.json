@@ -1,6 +1,6 @@
 {
   "name": "peer-kb-native",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -27,6 +27,7 @@
     "bare-sidecar": "0.5.15",
     "bare-type": "1.4.0",
     "bare-pipe": "4.4.0",
-    "rag-extract": "0.2.2"
+    "rag-extract": "0.2.2",
+    "zod": "4.6.7"
   }
 }
