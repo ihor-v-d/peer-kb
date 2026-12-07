@@ -1,0 +1,28 @@
+name: Test
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - name: Exercise the terminal in a PTY
+        if: runner.os != 'Windows'
+        run: python3 test/terminal-pty.py
+      - run: npm run build:site
+      - run: npm pack
+      - name: Install the package as a consumer
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          npm install --global "./peer-kb-$version.tgz"
+      - name: Create an isolated vault from the installed executable
+        run: peer-kb create Guide --profile "${{ runner.temp }}/peer-kb-smoke" --json
