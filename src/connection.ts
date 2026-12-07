@@ -233,6 +233,8 @@ async function serve(root: string, worker: Worker, json: boolean, interact?: Int
   }
 }
 export async function execute(root: string, req: Request, json: boolean, interact?: Interaction) {
+  // An older worker treats an unfamiliar preview flag on "add" as a real upload.
+  if (req.command === 'add') req = { ...req, command: 'add path' }
   await fs.mkdir(root, { recursive: true, mode: 0o700 })
   if (process.platform !== 'win32') {
     const st = await fs.stat(root)
@@ -252,7 +254,13 @@ export async function execute(root: string, req: Request, json: boolean, interac
         if (req.command === 'serve') throw new Failure('ALREADY_SERVING', 'This profile is already serving.')
         const response = line(socket, 16 * 1024 * 1024)
         socket.write(JSON.stringify(req) + '\n')
-        return unwrap(JSON.parse(await response))
+        const reply: Reply = JSON.parse(await response)
+        if (req.command === 'add path' && reply.error?.code === 'UNKNOWN_COMMAND')
+          throw new Failure(
+            'PEER_UPGRADE_REQUIRED',
+            'An older peer-kb is running for this profile. Close its terminal or serve process and reopen peer-kb.'
+          )
+        return unwrap(reply)
       } finally {
         socket.destroy()
       }
@@ -272,7 +280,9 @@ export async function execute(root: string, req: Request, json: boolean, interac
     worker = new Worker(root)
     await worker.ready
     if (req.command === 'serve' || interact) return await serve(root, worker, json, interact)
-    return await worker.request(req.command === 'add' ? { ...req, settleIndex: true } : req)
+    return await worker.request(
+      req.command === 'add path' && !req.preview ? { ...req, settleIndex: true } : req
+    )
   } finally {
     try {
       await worker?.close()

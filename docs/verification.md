@@ -1,5 +1,11 @@
 # Verification
 
+## Folder import, 4 December 2026
+
+On macOS arm64, the installed **peer-kb 0.1.1** imported a folder containing Markdown, two PDFs, a Word document in a subfolder and a ZIP. After the process closed, fresh searches found the expected text in the Markdown, the text PDF (page 1) and the Word document. Each result had its original relative path, source ID and chunk ID. Core reported “no extractable text” for the blank PDF. The original was still available. The preview identified the ZIP as unsupported.
+
+A real-terminal test dropped a folder path containing a space, cancelled the preview, verified that nothing was added, then repeated the drop and saved it. A native test used two Markdown files with the same basename in different folders and verified stable source IDs on retry. Another peer retrieved a nested document by its source ID and found the cited passage after joining the vault. Previewing a file against a running 0.1.0 peer returned a restart instruction and left its vault empty.
+
 ## Vault release, 4 December 2026
 
 The following checks used the peer-kb 0.1.0 package on Apple silicon with Node.js 22.23.4. Vault and message fixtures were synthetic.
@@ -62,6 +68,6 @@ npm pack
 
 Install the resulting tarball into a clean npm prefix to exercise the consumer path. The native runtime has a separate, pinned install because npm applies overrides from the installation root. The archive contains the native dependency manifest and lock. The installer fetches the platform dependencies.
 
-The PTY check runs on macOS and Linux. For a manual peer exchange, open two terminals with different `--profile` directories. Create a vault on one, use `/share`, join on the other, and give the guest’s member code to the owner for `/approve`. Compare source IDs, citations and a hash of the exported original. Stop the supplying peer before checking what the guest already holds. To verify another Workbench release, repeat the desktop upload, CLI search and byte comparison, then check that a CLI upload appears in the desktop.
+The PTY check runs on macOS and Linux. For a manual peer exchange, open two terminals with different `--profile` directories. Create a vault on one, use `/share`, join on the other, and give the guest’s member code to the owner. In the peer-kb terminal the owner chooses **Approve a member code** under `/share`. Compare source IDs, citations and a hash of the exported original. Stop the supplying peer before checking what the guest already holds. To verify another Workbench release, repeat the desktop upload, CLI search and byte comparison, then check that a CLI upload appears in the desktop.
 
 The local Node suite checks the command contract, membership and artifact filters, original-availability reporting, native upload retries and conflicts, overlapping requests, new-file-only export, partial and stalled transfers, a source withdrawn mid-read, cold reopening and both skill installers. The separate `test:peers` suite creates two real profiles. It verifies pre-grant denial, grant, semantic retrieval, original reads, a derived note returning to its author, and revocation learned after the reader has cached the source. It uses stock networking and a real embedding model. The CI workflow runs the native tests, docs build and packed installation on the three named platforms. Record the result on each runner before expanding the support matrix.

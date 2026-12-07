@@ -106,6 +106,15 @@ try {
       await execute(root, req, false, () => browser(root))
     } else result = await execute(root, req, json)
     if (result !== undefined) {
+      if (
+        req.command === 'add' &&
+        typeof result === 'object' &&
+        result &&
+        'failed' in result &&
+        Array.isArray(result.failed) &&
+        result.failed.length
+      )
+        process.exitCode = 1
       if (!json && (req.command === 'invite' || req.command === 'share'))
         process.stdout.write((result as { invite: string }).invite + '\n')
       else if (!json && req.command === 'read' && !req.output)

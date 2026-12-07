@@ -21,18 +21,18 @@
   </div>
   <details class="prompt-details" id="prompt-details"><summary>View full prompt</summary>
     <label for="setup-prompt">Full setup prompt</label>
-    <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. Check peer-kb --version. If peer-kb is missing or older than 0.1.0, install or upgrade it from this source.
+    <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. Check peer-kb --version. If peer-kb is missing or older than 0.1.1, install or upgrade it from this source.
 
 Install the pinned npm release.
-npm install --global peer-kb@0.1.0
+npm install --global peer-kb@0.1.1
 
 In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.
 
 Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create &quot;&lt;chosen name&gt;&quot; --json with that name as one literal argument. For an invitation, have me run peer-kb join in my own terminal and enter it at the private prompt. Never ask me to paste an invitation into this conversation.</textarea>
-    <p id="install-source">Version 0.1.0 from npm.</p>
+    <p id="install-source">Version 0.1.1 from npm.</p>
   </details>
-  <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text. For a local preview, copy the address of the <a href="../peer-kb-0.1.0.tgz">matching local archive</a> and give your agent that file or URL as its installation source.</p></noscript>
-  <script type="application/json" id="setup-build">{"version":"0.1.0","archive":"peer-kb-0.1.0.tgz","hostedInstall":"Install the pinned npm release.\nnpm install --global peer-kb@0.1.0","repository":null,"localPreview":true}</script>
+  <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text. For a local preview, copy the address of the <a href="../peer-kb-0.1.1.tgz">matching local archive</a> and give your agent that file or URL as its installation source.</p></noscript>
+  <script type="application/json" id="setup-build">{"version":"0.1.1","archive":"peer-kb-0.1.1.tgz","hostedInstall":"Install the pinned npm release.\nnpm install --global peer-kb@0.1.1","repository":null,"localPreview":true}</script>
   <script src="setup.js" defer></script>
 </main>
   <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html">Verification</a><a href="../LICENSE">License</a></nav></div></footer>

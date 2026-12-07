@@ -2,23 +2,12 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import crypto from 'bare-crypto'
 import b4a from 'b4a'
+import { MAX_KNOWLEDGE_BYTES as MAX_BYTES } from '@qvac/core/rag/limits'
 import { Fail, pause } from './errors.mjs'
-
-const MAX_BYTES = 100 * 1024 * 1024
-const INLINE_BYTES = 64 * 1024
-const mimeTypes = {
-  '.md': 'text/markdown',
-  '.txt': 'text/plain',
-  '.csv': 'text/csv',
-  '.json': 'application/json',
-  '.pdf': 'application/pdf',
-  '.html': 'text/html',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-}
-
+import { hash, mimeFor, planImport, stamp } from './import-plan.mjs'
 import { asDocument, passages } from './eligibility.mjs'
+
+const INLINE_BYTES = 64 * 1024
 
 export async function search(host, context, args) {
   const { projectId } = await context()
@@ -70,27 +59,30 @@ function writeAll(fd, bytes) {
   }
 }
 
-async function stageInput(file, target) {
-  const stat = fs.statSync(file)
-  if (!stat.isFile() || stat.size > MAX_BYTES)
-    throw new Fail('INVALID_FILE', 'Supply a regular file up to 100 MiB.')
+async function stageInput(item, target) {
+  const { file } = item
+  const changed = () => new Fail('FILE_CHANGED', item.name + ' changed. Review it again.')
+  if (fs.realpathSync(file) !== file || stamp(fs.lstatSync(file)) !== item.stamp) throw changed()
   const digest = crypto.createHash('sha256')
-  const fd = fs.openSync(target, 'wx', 0o600)
+  const input = fs.openSync(file, 'r')
+  let fd, source
   let size = 0
   try {
-    for await (const bytes of fs.createReadStream(file)) {
+    if (stamp(fs.fstatSync(input)) !== item.stamp) throw changed()
+    fd = fs.openSync(target, 'wx', 0o600)
+    source = fs.createReadStream(file, { fd: input })
+    for await (const bytes of source) {
       size += bytes.length
       if (size > MAX_BYTES) throw new Fail('INVALID_FILE', 'The source exceeds 100 MiB.')
       writeAll(fd, bytes)
       digest.update(bytes)
     }
-    const after = fs.statSync(file)
-    if (size !== stat.size || size !== after.size || after.mtimeMs !== stat.mtimeMs) {
-      throw new Fail('FILE_CHANGED', 'The file changed during import. Retry with a stable copy.')
-    }
+    if (size !== item.bytes || stamp(fs.lstatSync(file)) !== item.stamp) throw changed()
     return { size, digest: digest.digest('hex') }
   } finally {
-    fs.closeSync(fd)
+    if (source) source.destroy()
+    else fs.closeSync(input)
+    if (fd !== undefined) fs.closeSync(fd)
   }
 }
 
@@ -109,7 +101,7 @@ async function upload(engine, projectId, name, fileId, staged, size) {
       meshId: projectId,
       fileId,
       fileName: name,
-      mimeType: mimeTypes[path.extname(name).toLowerCase()] || 'application/octet-stream',
+      mimeType: mimeFor(name),
       totalBytes: size
     })
     for await (const bytes of fs.createReadStream(staged, { highWaterMark: 128 * 1024 })) {
@@ -122,56 +114,105 @@ async function upload(engine, projectId, name, fileId, staged, size) {
   }
 }
 
-async function settleUpload(engine, projectId, sourceId) {
+async function settleUploads(engine, projectId, ids) {
   // Closing a one-shot worker during its own claim records an interrupted index.
   const watch = engine.knowledgeBaseWatch({ meshId: projectId })
-  const settled = async () => {
-    for await (const { entries } of watch) {
-      const entry = entries?.find((row) => row.knowledge.id === sourceId)
-      if (!entry || entry.status === 'ready' || entry.status === 'failed') return
-    }
-  }
-  let timer
   try {
-    await Promise.race([
-      settled(),
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, 300000)
-      })
-    ])
+    for await (const { entries } of watch) {
+      if (
+        entries &&
+        !entries.some((row) => ids.has(row.knowledge.id) && row.status !== 'ready' && row.status !== 'failed')
+      )
+        return
+    }
   } finally {
-    clearTimeout(timer)
     watch.destroy()
   }
 }
 
 export async function add(host, context, args, state, save) {
-  const { projectId } = await context()
-  if (!args.confirmed && !state.allowed?.includes(projectId))
+  const { projectId, entries } = await context()
+  if (!args.preview && !args.confirmed && !state.allowed?.includes(projectId))
     throw new Fail('ADD_DISABLED', 'Enable agent imports in this vault with allow-add.')
-  const name = path.basename(args.file)
-  const ticket = args.requestId || crypto.randomUUID()
-  const key = crypto
-    .createHash('sha256')
-    .update(projectId + '\0' + ticket)
-    .digest('hex')
+  const plan = planImport(args.file, path.dirname(host.staged))
+  const review = hash([projectId, plan.review])
+  if (args.review && args.review !== review)
+    throw new Fail('SELECTION_CHANGED', 'The selected files changed. Review them again before saving.')
+  if (args.preview)
+    return {
+      kind: plan.kind,
+      name: plan.name,
+      review,
+      files: plan.files.map(({ name, bytes }) => ({ name, bytes })),
+      skipped: plan.skipped
+    }
+  const folder = plan.kind === 'folder'
+  if (!folder && !plan.files.length) {
+    const { name, reason } = plan.skipped[0]
+    throw new Fail(
+      reason === 'Unsupported by QVAC Core' ? 'KNOWLEDGE_TYPE_UNSUPPORTED' : 'INVALID_FILE',
+      name + ' · ' + reason
+    )
+  }
+  const existing = new Set(entries.map((row) => row.knowledge.id))
+  const receipts = [],
+    failed = []
+  for (const item of plan.files) {
+    try {
+      receipts.push(await addFile(host, projectId, item, folder, args.requestId, existing, state, save))
+    } catch (e) {
+      if (!folder) throw e
+      failed.push({ name: item.name, reason: e.message })
+    }
+  }
+  if (args.settleIndex && receipts.length)
+    await settleUploads(host.engine, projectId, new Set(receipts.map((r) => r.sourceId)))
+  const latest = new Map((await context()).entries.map((row) => [row.knowledge.id, row]))
+  const documents = []
+  for (const r of receipts) {
+    const entry = latest.get(r.sourceId)
+    if (entry)
+      documents.push({
+        projectId,
+        requestId: r.ticket,
+        accepted: true,
+        replicated: 'unverified',
+        ...asDocument(entry)
+      })
+    else if (folder) failed.push({ name: r.name, reason: 'The document is no longer listed.' })
+    else throw new Fail('SOURCE_UNAVAILABLE', 'The document is no longer listed.')
+  }
+  return folder
+    ? { kind: 'folder', name: plan.name, projectId, documents, skipped: plan.skipped, failed }
+    : documents[0]
+}
+
+async function addFile(host, projectId, item, folder, requestId, existing, state, save) {
+  const { name } = item
   try {
     // Both the receipt digest and Core's upload must refer to the same immutable bytes.
-    const { digest, size } = await stageInput(args.file, host.staged)
+    const { digest, size } = await stageInput(item, host.staged)
+    const ticket = folder
+      ? 'folder:' + hash(requestId ? ['request', requestId, name] : ['content', name, digest])
+      : requestId || crypto.randomUUID()
+    const key = crypto
+      .createHash('sha256')
+      .update(projectId + '\0' + ticket)
+      .digest('hex')
     const old = state.requests?.[key]
     if (old && (old.digest !== digest || old.name !== name))
       throw new Fail('REQUEST_CONFLICT', 'This request ID belongs to another input.')
     const fileId = old?.fileId || crypto.randomUUID()
-    state.requests ??= {}
-    state.requests[key] = { digest, name, fileId }
-    save()
-    const { entries } = await context()
-    if (!entries.some((e) => e.knowledge.id === fileId))
+    if (!old) {
+      state.requests ??= {}
+      state.requests[key] = { digest, name, fileId }
+      save()
+    }
+    if (!existing.has(fileId)) {
       await upload(host.engine, projectId, name, fileId, host.staged, size)
-    if (args.settleIndex) await settleUpload(host.engine, projectId, fileId)
-    const latest = (await context()).entries.find((e) => e.knowledge.id === fileId)
-    if (!latest) throw new Fail('SOURCE_UNAVAILABLE', 'The document is no longer listed.')
-    return { projectId, requestId: ticket, accepted: true, replicated: 'unverified', ...asDocument(latest) }
+      existing.add(fileId)
+    }
+    return { name, ticket, sourceId: fileId }
   } finally {
     if (fs.existsSync(host.staged)) fs.unlinkSync(host.staged)
   }

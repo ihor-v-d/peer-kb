@@ -270,6 +270,7 @@ export function session(host, root, existed) {
         return { projectId: p.projectId, addEnabled: !args.off }
       }
       case 'add':
+      case 'add path':
         return add(host, ctx, args, state, save)
       case 'read':
         return read(host, ctx, args)

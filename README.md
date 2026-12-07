@@ -12,13 +12,15 @@ Open the guide, click **Copy setup prompt**, and paste it into Claude Code or Co
 peer-kb
 ```
 
-Use the arrow keys to browse files and Enter to preview. Type `/` for commands. `/search` finds passages, `/add` shares a file, and `/switch` changes vaults. To invite someone, open `/share`, send the invitation privately, and approve the member code they give you. Keep a peer with the relevant data online while a guest joins or downloads a file.
+In the **peer-kb terminal**, use the arrow keys to browse files and Enter to preview. Type `/` for commands. `/search` finds passages, `/add` shares a file or folder, and `/switch` changes vaults. To invite someone, open `/share`, send the invitation privately, and approve the member code they give you. Keep a peer with the relevant data online while a guest joins or downloads a file.
 
 ![Two devices synchronizing the same vault](docs/images/peer-sync.svg)
 
 ## Use an agent
 
-Try “Search my vault for the equipment allowance and cite the passage.” The skill picks the selected vault and returns filenames, source IDs, chunk IDs, and available page anchors. For scripts, use the same commands with `--json`.
+Send `$peer-kb List the files in my vault.` in a **Codex chat**, or `/peer-kb List the files in my vault.` in a **Claude Code chat**. Then ask a question about a listed document, such as “What is the equipment allowance? Cite the passage.” The skill returns the source filename, source ID, chunk ID, and page when available.
+
+For scripts, use the CLI with `--json`.
 
 ```sh
 peer-kb setup --agent codex --json  # or --agent claude
@@ -27,13 +29,17 @@ peer-kb files --json
 peer-kb search 'equipment allowance' --wait 15 --json
 ```
 
-The terminal confirms each file you share. To allow unattended additions to a specific vault, run `peer-kb allow-add --vault <id>`. Turn this off with `--off`. For an agent write, use `peer-kb add ./note.md --vault <id> --request-id note-v1 --json`. The same request ID, bytes and filename can be retried safely on that profile.
+The terminal shows the files before you confirm. To allow unattended additions to a specific vault, run `peer-kb allow-add --vault <id>`. Turn this off with `--off`. For an agent write, use `peer-kb add ./note.md --vault <id> --request-id note-v1 --json`. The same request ID, bytes and filename can be retried safely on that profile.
+
+For a folder, paste or drag its path into `/add`, review the list and press **S**. Each supported file keeps its relative path and gets its own source ID. The preview lists skipped entries, including hidden files, symbolic links, `node_modules`, unsupported binaries and files over 100 MiB. To preview from a shell, run `peer-kb add ./notes --preview --json`. Repeating the same folder command reuses unchanged documents on that profile. Adding changed content without a request ID saves a new source.
+
+QVAC Core extracts and splits each supported document into passages, then uses the local embedding model for semantic search. Markdown, text PDFs and supported Office documents can return cited passages once indexed. Each file shows its indexing state. An accepted file with no extractable text can still be exported as an original.
 
 ![An agent follows a passage back to its source](docs/images/source-to-answer.svg)
 
 ## Bring in message history
 
-With an existing local MsgVault archive, open `/import msgvault`. Choose the source, conversation, and optional date range. Review the text and press **S** to save it to the displayed vault. Peers can search and cite that Markdown snapshot immediately after indexing. Saving a later snapshot is an explicit action. Copies that have already reached a peer can outlive deletions in the original archive. [MsgVault source guide](https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/sources.md)
+Run **`/import msgvault` in the peer-kb terminal**. MsgVault supplies the local message archive. Choose the source, conversation, and optional date range. Review the text and press **S** to save it to the displayed vault. Peers can search and cite that Markdown snapshot after indexing. Saving a later snapshot is an explicit action. Copies that have already reached a peer can outlive deletions in the original archive. [MsgVault source guide](https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/sources.md)
 
 ## Runtime and compatibility
 
@@ -53,7 +59,7 @@ npm test
 npm run test:peers
 ```
 
-Open `site/guide.html` next to the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.0.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
+Open `site/guide.html` next to the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.1.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
 
 A published GitHub release tagged `v<package version>` runs `release.yml`. It tests, packs once, attaches that tarball to the release, and publishes the same bytes to npm. Configure the repository as an npm trusted publisher for that workflow before a public release. The hosted guide derives its GitHub fallback from the repository at build time. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 

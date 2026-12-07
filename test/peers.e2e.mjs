@@ -8,6 +8,81 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { cli, runFile, run, owner } from './cli-helpers.mjs'
 
+test(
+  'a mixed folder keeps relative paths and Core citations on cold reopen',
+  { timeout: 180000 },
+  async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'peer-kb-folder-'))
+    const folder = path.join(dir, 'Field kit')
+    const profile = path.join(dir, 'peer')
+    t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
+    const nested = path.join(folder, 'crew')
+    await fs.mkdir(nested, { recursive: true })
+    await fs.mkdir(path.join(folder, 'node_modules'))
+    const allowed = path.join(nested, 'log.md')
+    const passage = 'The access beacon flashes violet every seventy-three seconds.'
+    await fs.writeFile(allowed, passage)
+    await fs.writeFile(path.join(folder, 'log.md'), 'Paint the laboratory shelves dark green.')
+    await fs.writeFile(path.join(folder, 'empty.txt'), '')
+    await fs.writeFile(path.join(folder, 'archive.zip'), Buffer.from([80, 75, 3, 4, 0, 0]))
+    await fs.writeFile(path.join(folder, '.private.md'), 'Private')
+    const large = await fs.open(path.join(folder, 'large.txt'), 'w')
+    try {
+      await large.truncate(100 * 1024 * 1024 + 1)
+    } finally {
+      await large.close()
+    }
+    if (process.platform !== 'win32') await fs.symlink(allowed, path.join(folder, 'link'))
+
+    const stop = await owner(profile)
+    try {
+      await run(profile, 'create', 'Field notes')
+      const preview = await run(profile, 'add', folder, '--preview')
+      assert.deepEqual(
+        preview.files.map((f) => f.name),
+        ['Field kit/crew/log.md', 'Field kit/empty.txt', 'Field kit/log.md']
+      )
+      assert.ok(preview.skipped.some((s) => s.name.endsWith('archive.zip') && /Unsupported/.test(s.reason)))
+      assert.ok(preview.skipped.some((s) => s.name.endsWith('large.txt') && /100 MiB/.test(s.reason)))
+      assert.ok(preview.skipped.some((s) => s.name.endsWith('.private.md')))
+      assert.ok(preview.skipped.some((s) => s.name.endsWith('node_modules')))
+      if (process.platform !== 'win32') assert.ok(preview.skipped.some((s) => s.reason === 'Symbolic link'))
+      await assert.rejects(run(profile, 'add', folder), { code: 'ADD_DISABLED' })
+      await run(profile, 'allow-add')
+      await fs.writeFile(path.join(folder, 'just-added.txt'), 'A new file')
+      await assert.rejects(run(profile, 'add', folder, '--review', preview.review), {
+        code: 'SELECTION_CHANGED'
+      })
+      assert.equal((await run(profile, 'files')).documents.length, 0)
+      await fs.unlink(path.join(folder, 'just-added.txt'))
+    } finally {
+      await stop()
+    }
+
+    const result = await run(profile, 'add', folder)
+    assert.deepEqual(result.failed, [])
+    assert.equal(result.documents.length, 3)
+    const doc = result.documents.find((d) => d.name === 'Field kit/crew/log.md')
+    assert.equal(doc.indexing, 'ready')
+    assert.equal(result.documents.find((d) => d.name.endsWith('empty.txt')).indexing, 'failed')
+    const hits = (
+      await run(profile, 'search', 'How often does the violet access beacon flash?', '--wait', '15')
+    ).hits
+    assert.ok(
+      hits.some(
+        (h) => h.sourceId === doc.sourceId && h.name === doc.name && h.chunkId && h.excerpt === passage
+      )
+    )
+    assert.equal((await run(profile, 'read', doc.sourceId)).text, passage)
+    const again = await run(profile, 'add', folder)
+    assert.deepEqual(
+      again.documents.map((d) => d.sourceId),
+      result.documents.map((d) => d.sourceId)
+    )
+    assert.equal((await run(profile, 'files')).documents.length, 3)
+  }
+)
+
 async function waitFor(get, label) {
   const end = Date.now() + 120000
   do {
@@ -18,7 +93,7 @@ async function waitFor(get, label) {
   throw new Error('Timed out waiting for ' + label)
 }
 test(
-  'two participant-owned peers share, search and export a document over the stock network',
+  'two participant-owned peers share, search and export two folder imports over the stock network',
   { timeout: 300000 },
   async (t) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'peer-kb-peers-'))
@@ -63,19 +138,65 @@ test(
     )
     await assert.rejects(run(ben, 'files', '--vault', other.vaultId), { code: 'PROJECT_UNAVAILABLE' })
     await run(ada, 'allow-add')
-    const file = path.join(dir, 'handbook.md')
-    const text = 'The amber station replenishes the battery every eleven days.'
-    await fs.writeFile(file, text)
-    const { sourceId } = await run(ada, 'add', file)
-    const hit = await waitFor(async () => {
-      const { hits } = await run(ben, 'search', 'How often is the battery replenished?', '--wait', '5')
-      return hits.find((item) => item.sourceId === sourceId)
-    }, 'semantic match on the second peer')
-    assert.ok(hit.chunkId)
-    assert.equal(hit.excerpt.trim(), text)
-    const output = path.join(dir, 'export.md')
-    assert.equal((await run(ben, 'read', sourceId, '--output', output)).original, 'verified')
-    assert.deepEqual(await fs.readFile(output), await fs.readFile(file))
+    const fixtures = [
+      {
+        folder: 'Manuals',
+        text: 'The amber station replenishes the battery every eleven days.\n',
+        question: 'How often is the battery replenished?'
+      },
+      {
+        folder: 'Shift notes',
+        text: 'The spare radio for the night crew is stored in locker twenty-seven.\n',
+        question: 'Where should the night crew look for the spare radio?'
+      }
+    ]
+    const relative = 'station/handbook.md'
+    const sources = []
+    for (const { folder, text } of fixtures) {
+      const root = path.join(dir, folder)
+      const file = path.join(root, relative)
+      await fs.mkdir(path.dirname(file), { recursive: true })
+      await fs.writeFile(file, text)
+      const preview = await run(ada, 'add', root, '--preview')
+      assert.deepEqual(preview.files.map((entry) => entry.name), [folder + '/' + relative])
+      const save = () => run(ada, 'add', root, '--review', preview.review)
+      const batch = await save()
+      assert.deepEqual(batch.failed, [])
+      assert.equal(batch.documents.length, 1)
+      const doc = batch.documents[0]
+      assert.equal((await save()).documents[0].sourceId, doc.sourceId)
+      sources.push(doc.sourceId)
+    }
+    assert.equal(new Set(sources).size, 2)
+    await waitFor(async () => {
+      const { documents } = await run(ada, 'files')
+      return documents.length === 2 && documents.every((doc) => doc.indexing === 'ready')
+    }, 'both folder imports to finish indexing')
+    await waitFor(async () => {
+      const { documents } = await run(ben, 'files')
+      return sources.every((id) => documents.some((d) => d.sourceId === id))
+    }, 'both folder imports on the second peer')
+    const citations = []
+    for (const [i, { folder, question, text }] of fixtures.entries()) {
+      const id = sources[i]
+      const hit = await waitFor(async () => {
+        const { hits } = await run(ben, 'search', question, '--wait', '5', '--limit', '1')
+        return hits[0]?.sourceId === id && hits[0]
+      }, 'top semantic match from ' + folder)
+      assert.equal(hit.name, folder + '/' + relative)
+      assert.equal(hit.excerpt.trim(), text.trim())
+      assert.ok(hit.chunkId)
+      const local = await run(ada, 'search', question, '--limit', '1')
+      assert.equal(local.hits[0].sourceId, id)
+      assert.equal(local.hits[0].chunkId, hit.chunkId)
+      const output = path.join(dir, 'export-' + i + '.md')
+      assert.equal((await run(ben, 'read', id, '--output', output)).original, 'verified')
+      assert.deepEqual(await fs.readFile(output), await fs.readFile(path.join(dir, folder, relative)))
+      citations.push(hit)
+    }
+    const [hit] = citations
+    const { sourceId } = hit
+    const file = path.join(dir, fixtures[0].folder, relative)
     await assert.rejects(run(ben, 'add', file), { code: 'ADD_DISABLED' })
     await run(ben, 'allow-add')
     const note = path.join(dir, 'onboarding.md')

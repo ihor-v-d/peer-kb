@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execute } from './connection.js'
 import { Failure, parse, type Request } from './args.js'
 import { invitation } from './invite.js'
@@ -17,23 +19,55 @@ type Doc = {
   localIndex: string
   indexing: string
   mime: string
+  reason?: string
 }
+type Problem = { name: string; reason: string }
+type Selection = {
+  kind: 'file' | 'folder'
+  name: string
+  files: { name: string; bytes: number }[]
+  skipped: Problem[]
+  review: string
+}
+type FolderResult = { documents: Doc[]; failed: Problem[] }
 type Hit = { sourceId: string; name: string; excerpt: string; chunkId: string; page: number | null }
 const actions = [
   ['files', 'Browse files'],
   ['search', 'Find a passage'],
-  ['add', 'Add a file'],
+  ['add', 'Add a file or folder'],
   ['share', 'Invite or approve a peer'],
   ['switch', 'Choose a vault'],
   ['create', 'Create a vault'],
   ['join', 'Join with an invite'],
-  ['import msgvault', 'Import conversation history'],
-  ['quit', 'Close the browser']
+  ['import msgvault', 'Read a local MsgVault archive'],
+  ['quit', 'Close peer-kb']
 ]
 const size = (n: number) =>
   n < 1024 ? n + ' B' : n < 1048576 ? Math.ceil(n / 1024) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB'
 const localPath = (p: string) =>
   p === '~' ? homedir() : path.resolve(p.startsWith('~/') ? path.join(homedir(), p.slice(2)) : p)
+
+function droppedPath(input: string) {
+  const literal = localPath(input)
+  if (existsSync(literal)) return literal
+  const quote = input[0]
+  if ((quote === "'" || quote === '"') && input.endsWith(quote)) {
+    input = input.slice(1, -1)
+    if (quote === "'" && process.platform !== 'win32') input = input.replaceAll("'\\''", "'")
+  } else if (process.platform !== 'win32') {
+    // Terminals commonly shell-escape Finder drops. Decode the path without evaluating it.
+    input = input.replace(/\\(.)/gu, '$1')
+  }
+  return input.startsWith('file://') ? fileURLToPath(input) : localPath(input)
+}
+
+function indexLabel(d: Doc) {
+  if (d.indexing === 'failed')
+    return /empty|no.text|no (extractable|searchable) text/i.test(d.reason || '')
+      ? 'no searchable text'
+      : 'index failed'
+  return d.localIndex === 'loaded' ? 'searchable' : 'indexing'
+}
 
 async function copy(text: string) {
   const commands =
@@ -64,7 +98,15 @@ export async function browser(root: string) {
   const request = <T>(req: Request) => execute(root, req, true) as Promise<T>
   const cmd = <T>(...args: string[]) => request<T>(parse(['--profile', root, '--json', ...args]).req)
   const add = (file: string, id: string | undefined, vault: string) =>
-    request<Doc>({ command: 'add', file, project: vault, requestId: id, confirmed: true, limit: 5 })
+    request<Doc>({
+      command: 'add',
+      file,
+      project: vault,
+      requestId: id,
+      confirmed: true,
+      settleIndex: true,
+      limit: 5
+    })
   let notice = ''
   async function copyView(title: string, value: string, explanation: string, timeout = 0) {
     if (await ui.view(title, explanation + '\n\n' + value, { key: 'c', label: 'Copy' }, timeout)) {
@@ -74,7 +116,8 @@ export async function browser(root: string) {
     }
   }
   async function preview(d: Doc, vault: string) {
-    let body = size(d.bytes) + ' · ' + d.mime + '\nSource ' + d.sourceId + '\nIndex ' + d.localIndex
+    let body = size(d.bytes) + ' · ' + d.mime + '\nSource ' + d.sourceId + '\nSearch · ' + indexLabel(d)
+    if (d.reason && d.indexing === 'failed') body += '\n' + d.reason
     try {
       body += '\n\n' + (await cmd<{ text: string }>('read', d.sourceId, '--vault', vault, '--wait', '5')).text
     } catch (e) {
@@ -86,6 +129,48 @@ export async function browser(root: string) {
       await cmd('read', d.sourceId, '--vault', vault, '--output', target)
       notice = 'Saved ' + target
     }
+  }
+  async function addSelection(vault: Vault) {
+    const file = droppedPath(await ui.ask('Path to the file or folder to add'))
+    ui.busy('Checking files…')
+    const req = { command: 'add', file, project: vault.vaultId, limit: 5 }
+    const plan = await request<Selection>({ ...req, preview: true })
+    const folder = plan.kind === 'folder'
+    const count = plan.files.length
+    const skipped = plan.skipped.map((s) => s.name + ' · ' + s.reason)
+    const summary = count + (count === 1 ? ' file' : ' files')
+    const parts = folder ? [plan.name, ...plan.files.map((f) => f.name + ' · ' + size(f.bytes))] : [file]
+    if (skipped.length) parts.push('', 'Skipped (' + skipped.length + ')', ...skipped)
+    if (!count) {
+      await ui.view('No files to add', parts.join('\n') + (skipped.length ? '' : '\nThis folder is empty.'))
+      return
+    }
+    const title = 'Share ' + (folder ? summary : 'this file') + ' with ' + vault.name + '?'
+    if (!(await ui.view(title, parts.join('\n'), { key: 's', label: 'Save to this vault' }))) return
+    ui.busy('Saving and indexing ' + summary + '…')
+    const result = await request<FolderResult | Doc>({
+      ...req,
+      confirmed: true,
+      settleIndex: true,
+      review: plan.review
+    })
+    if ('documents' in result) {
+      notice =
+        result.documents.length +
+        (result.documents.length === 1 ? ' file in vault' : ' files in vault') +
+        (skipped.length ? ' · ' + skipped.length + ' skipped' : '')
+      const issues = [
+        ...result.failed,
+        ...result.documents
+          .filter((d) => d.indexing === 'failed')
+          .map((d) => ({ name: d.name, reason: d.reason || 'Indexing failed' }))
+      ]
+      if (issues.length)
+        await ui.view(
+          notice + ' · ' + issues.length + ' need attention',
+          issues.map((f) => f.name + ' · ' + f.reason).join('\n')
+        )
+    } else notice = 'Added ' + result.name + ' · ' + indexLabel(result)
   }
   async function history(vault: Vault) {
     const home = await ui.ask('Local MsgVault archive directory', {
@@ -132,7 +217,7 @@ export async function browser(root: string) {
         label: 'Save to this vault'
       })
     ) {
-      ui.busy('Saving the reviewed messages…')
+      ui.busy('Saving and indexing the reviewed messages…')
       await saveSnapshot(item, (file, id) => add(file, id, vault.vaultId))
       notice = 'Saved ' + item.name
     }
@@ -151,16 +236,9 @@ export async function browser(root: string) {
           rows = docs.map((d) => ({
             id: d.sourceId,
             label: d.name,
-            detail:
-              size(d.bytes) +
-              ' · ' +
-              (d.indexing === 'failed'
-                ? 'index failed'
-                : d.localIndex === 'loaded'
-                  ? 'searchable'
-                  : 'indexing')
+            detail: size(d.bytes) + ' · ' + indexLabel(d)
           }))
-          if (!docs.length) rows.push({ id: 'add', label: 'Add your first file' })
+          if (!docs.length) rows.push({ id: 'add', label: 'Add your first file or folder' })
           rows.push({ id: 'commands', label: '/ Commands' })
         } else {
           rows = [
@@ -197,7 +275,7 @@ export async function browser(root: string) {
             ([id]) => current || ['create', 'join', 'switch', 'quit'].includes(id)
           )
           action = await ui.menu(
-            'Commands',
+            'peer-kb commands',
             available.map(([id, label]) => ({ id, label: '/' + id, detail: label })),
             { palette: true, hint: 'Type to filter   ↑ ↓  Select   Enter  Run   Esc  Back' }
           )
@@ -256,17 +334,8 @@ export async function browser(root: string) {
         }
         if (!current) continue
         const vault = current.vaultId
-        if (action === 'add') {
-          const file = localPath(await ui.ask('Path to the file to add'))
-          if (await ui.view('Share this file with ' + current.name + '?', file, {
-            key: 's',
-            label: 'Save to this vault'
-          })) {
-            ui.busy('Adding file…')
-            const result = await add(file, undefined, vault)
-            notice = 'Added ' + result.name
-          }
-        } else if (action === 'import msgvault') await history(current)
+        if (action === 'add') await addSelection(current)
+        else if (action === 'import msgvault') await history(current)
         else if (action === 'share') {
           const what = await ui.menu('Share ' + current.name, [
             { id: 'invite', label: 'Create an invitation' },

@@ -139,7 +139,7 @@ export class Terminal {
         index = Math.min(index, Math.max(0, items.length - 1))
         const start = Math.max(0, index - this.height + 1)
         this.draw(
-          options.palette ? 'Command  /' + filter + '▏' : title,
+          options.palette ? title + '  /' + filter + '▏' : title,
           items.length
             ? items
                 .slice(start, start + this.height)

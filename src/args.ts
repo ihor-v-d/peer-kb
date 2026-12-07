@@ -26,6 +26,8 @@ export type Request = {
   target?: string
   settleIndex?: boolean
   confirmed?: boolean
+  preview?: boolean
+  review?: string
   off?: boolean
   device?: boolean
   waitMs?: number
@@ -39,15 +41,17 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   vaults | use <vault-id>          List or switch vaults
   files | search <query>           Browse files or find passages with citations
   read <source-id> [--output path] Read text or export an original to a new file
-  allow-add [--off] | add <file>   Allow agent imports or add a document
+  add <file-or-folder> [--preview] Import documents or preview the file list
+  allow-add [--off]                Allow or disable agent imports in this vault
   share | approve <member-code>    Invite a peer or approve their access
   status | serve                  Check sync or keep this peer online
   pair                            Pair your own Workbench device with a fresh profile
   model status | model fetch      Inspect or download the local search model
 
   --vault <id>   --profile <directory>   --json   --wait <seconds>
-  --limit <1..25> for search; --request-id <id> for retrying an add.
-  In the browser, type / for suggestions or /import msgvault for chat history.
+  --limit <1..25> for search. Use --request-id <id> to retry an add.
+  add --preview returns a token for saving that selection with --review <token>.
+  In the peer-kb terminal, type / for commands. /import msgvault reads a local MsgVault archive.
 `
 
 export function profileRoot(explicit?: string) {
@@ -75,6 +79,8 @@ export function parse(argv: string[]) {
       json: { type: 'boolean' },
       output: { type: 'string' },
       'request-id': { type: 'string' },
+      preview: { type: 'boolean' },
+      review: { type: 'string' },
       wait: { type: 'string' },
       limit: { type: 'string' },
       off: { type: 'boolean' },
@@ -107,7 +113,7 @@ export function parse(argv: string[]) {
     list: ['workspace', 'project', 'vault'],
     search: ['workspace', 'project', 'vault', 'wait', 'limit'],
     read: ['workspace', 'project', 'vault', 'output', 'wait'],
-    add: ['workspace', 'project', 'vault', 'request-id'],
+    add: ['workspace', 'project', 'vault', 'request-id', 'preview', 'review'],
     'allow-add': ['workspace', 'project', 'vault', 'off'],
     status: ['project', 'workspace', 'vault'],
     serve: [],
@@ -171,6 +177,12 @@ export function parse(argv: string[]) {
   }
   if (command === 'add') {
     req.file = path.resolve(p[0])
+    if (v.preview) req.preview = true
+    if (v.review !== undefined) {
+      if (!/^[a-f0-9]{64}$/.test(v.review) || v.preview)
+        throw new Failure('USAGE', 'Pass the review value from add --preview when saving.')
+      req.review = v.review
+    }
     if (v['request-id'] !== undefined && !/^[\w.:-]{1,128}$/.test(v['request-id']))
       throw new Failure('USAGE', 'Use 1 to 128 letters, digits or . _ : - for the request ID.')
     req.requestId = v['request-id']
