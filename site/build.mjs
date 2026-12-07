@@ -58,7 +58,7 @@ const release = repository
   : null
 const buildSteps = `check that package.json names peer-kb ${version}. Run npm ci, then npm pack, then npm install --global ./${archive}.`
 const checkoutInstall = `From the peer-kb checkout I selected, ${buildSteps} If you need the checkout path, ask me for it.`
-const deployedCommit = publicDir && repository && /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA ?? '')
+const deployedCommit = publicDir && repository && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(process.env.GITHUB_SHA ?? '')
   ? process.env.GITHUB_SHA
   : null
 const sourceInstall = deployedCommit

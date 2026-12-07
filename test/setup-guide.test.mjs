@@ -12,8 +12,13 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 test('public setup installs from the selected repository or checkout', async (t) => {
   const target = await mkdtemp(path.join(os.tmpdir(), 'peer-kb-guide-'))
   t.after(() => rm(target, { recursive: true, force: true }))
-  const commit = '0123456789abcdef0123456789abcdef01234567'
-  for (const repository of ['example-owner/peer-kb', '', 'example-owner/..']) {
+  const sha1 = '0123456789abcdef0123456789abcdef01234567'
+  const sha256 = '0123456789abcdef'.repeat(4)
+  const cases = [
+    ['example-owner/peer-kb', sha1], ['example-owner/peer-kb', sha256],
+    ['', sha256], ['example-owner/..', sha1],
+  ]
+  for (const [repository, commit] of cases) {
     execFileSync(process.execPath, [builder, '--public-dir', target], {
       env: {
         ...process.env, GITHUB_REPOSITORY: repository, GITHUB_SHA: commit,
