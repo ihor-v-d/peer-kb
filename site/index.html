@@ -27,7 +27,8 @@
           ><img src="mark.svg" alt="" width="34" height="34" /><span>peer-kb</span></a
         >
         <nav aria-label="Main">
-          <a aria-current="page" href="index.html">Overview</a><a href="guide.html">Setup</a>
+          <a class="home-link" aria-current="page" href="index.html">Overview</a
+          ><a href="how-it-works.html">How it works</a><a href="guide.html">Setup</a>
         </nav>
       </div>
     </header>
@@ -78,10 +79,10 @@
               </div>
               <h3>Create a vault</h3>
               <p>
-                Give it a name and add a file your team already uses. Ask your agent a question and check its
-                answer against the source.
+                Choose a name and add a file or folder your team already uses. Ask your agent a question and
+                check its answer against the source.
               </p>
-              <code>peer-kb create Handbook</code>
+              <small class="flow-command"><span>peer-kb terminal</span><code>/create</code></small>
             </article>
             <article class="flow">
               <div class="flow-icon" aria-hidden="true">
@@ -93,10 +94,10 @@
               </div>
               <h3>Join a vault</h3>
               <p>
-                Get a private invitation from a peer. Paste it into the terminal prompt on your own machine
-                and let your copy sync.
+                Enter a private invitation on your own machine. Give the sender your member code so they can
+                approve access and your copy can sync.
               </p>
-              <code>peer-kb join</code>
+              <small class="flow-command"><span>peer-kb terminal</span><code>/join</code></small>
             </article>
           </div>
         </div>
@@ -107,11 +108,11 @@
             <p class="kicker">How sharing works</p>
             <h2>When can a peer<br />read a file?</h2>
             <p>
-              Vault members exchange records. A file can appear in the list while its original bytes are still
-              on another peer. To read the original, keep a peer that holds it online.
+              A file can appear in the list before its contents arrive. Downloaded originals open offline.
+              To fetch a missing original, connect to a peer that has it.
             </p>
-            <a class="text-link" href="../docs/images/peer-sync.html"
-              >Explore peer sync <span aria-hidden="true">→</span></a
+            <a class="text-link" href="how-it-works.html"
+              >See how it works <span aria-hidden="true">→</span></a
             >
           </div>
           <a class="diagram-link" href="../docs/images/peer-sync.html"

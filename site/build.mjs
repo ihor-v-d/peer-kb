@@ -78,7 +78,7 @@ function frame(title, className, main, current = '') {
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar"><div class="wrap top-inner">
     <a class="brand" href="index.html" aria-label="peer-kb home"><img src="mark.svg" alt="" width="34" height="34"><span>peer-kb</span></a>
-    <nav aria-label="Main"><a href="index.html">Overview</a><a href="guide.html"${current === 'setup' ? ' aria-current="page"' : ''}>Setup</a></nav>
+    <nav aria-label="Main"><a class="home-link" href="index.html">Overview</a><a href="how-it-works.html"${current === 'how' ? ' aria-current="page"' : ''}>How it works</a><a href="guide.html"${current === 'setup' ? ' aria-current="page"' : ''}>Setup</a></nav>
   </div></header>
   ${main}
   <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html"${current === 'verification' ? ' aria-current="page"' : ''}>Verification</a><a href="../LICENSE">License</a></nav></div></footer>
@@ -103,11 +103,94 @@ const guide = frame(
     <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">${escapeText(prompt)}</textarea>
     <p id="install-source">Version ${escapeText(version)} from npm.</p>
   </details>
+  <p class="setup-next"><a class="text-link" href="how-it-works.html#agent">Already set up? See which skill to use.</a></p>
   <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text.${publicDir ? '' : ` For a local preview, copy the address of the <a href="../${encodeURIComponent(archive)}">matching local archive</a> and give your agent that file or URL as its installation source.`}</p></noscript>
   <script type="application/json" id="setup-build">${JSON.stringify({ version, archive, hostedInstall, repository, localPreview: !publicDir }).replaceAll('<', '\\u003c')}</script>
   <script src="setup.js" defer></script>
 </main>`,
   'setup',
+)
+
+function skillEntry(name, when, examples) {
+  const prompts = typeof examples === 'string' ? [{ message: examples }] : examples
+  const rows = prompts.map(({ label, message }, i) => {
+    const id = 'example-' + name + (i ? '-' + (i + 1) : '')
+    const copyLabel = label ? 'Copy ' + name + ' example, ' + label.toLowerCase() : 'Copy ' + name + ' example'
+    return `<div class="skill-prompt">
+      ${label ? `<strong class="skill-purpose">${escapeText(label)}</strong>` : ''}
+      <div class="skill-example"><code id="${id}" tabindex="-1" data-skill-message>$${escapeText(name)} ${escapeText(message)}</code>
+      <button type="button" class="skill-copy" data-copy-example="${id}" aria-label="${escapeText(copyLabel)}" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div>`
+  })
+  return `<div class="skill-entry">
+    <dt><code>${escapeText(name)}</code></dt>
+    <dd><p>${escapeText(when)}</p>${rows.join('\n')}</dd></div>`
+}
+
+const howItWorks = frame(
+  'How it works',
+  'docs-body',
+  `<main id="main" class="wrap how-main">
+  <header class="how-intro" id="sync">
+    <h1>How it works</h1>
+    <p>Ask your agent about files in a shared vault, or open peer-kb to browse and add files yourself.</p>
+    <nav class="how-jump" aria-label="On this page"><a href="#agent">Agent skills</a><a href="#terminal">Terminal commands</a></nav>
+    <details class="how-sync"><summary>How peers sync files</summary><p>Approved peers exchange files when they can reach each other. Downloaded originals open offline. Local search works offline once both the passages and the embedding model are on your device.</p>
+      <a class="paper-link" href="../docs/images/peer-sync.html">See the sync diagram <span aria-hidden="true">↗</span></a>
+    </details>
+  </header>
+  <div class="docs-content how-content">
+    <section aria-labelledby="agent" class="skill-reference">
+      <h2 id="agent">Agent skills</h2>
+      <p>Paste a message into your agent’s chat and press <kbd>Enter</kbd>. Start the skill name with <code>$</code> in Codex or <code>/</code> in Claude Code.</p>
+      <fieldset class="skill-picker" hidden><legend>Show examples for</legend>
+        <label><input type="radio" name="skill-client" value="codex" checked> Codex</label>
+        <label><input type="radio" name="skill-client" value="claude"> Claude Code</label>
+      </fieldset>
+      <h3>Included with peer-kb</h3>
+      <dl id="peer-kb-examples" class="skill-list">${skillEntry('peer-kb', 'Use it with your shared vault. Substitute your own filenames and folder paths.', [
+        { label: 'Browse files', message: 'List the files in my vault.' },
+        { label: 'Find and cite a passage', message: 'What should the next shift check? Quote incident-guide.md and cite the passage.' },
+        { label: 'Verify a citation', message: 'Open the source from your last citation and quote the surrounding paragraph.' },
+        { label: 'Search imported messages', message: 'Find the launch date we agreed on in the conversation I imported from MsgVault. Cite the message.' },
+        { label: 'Preview a folder', message: 'Preview ./notes and show which files would be added or skipped.' },
+        { label: 'Save a file', message: 'Add ./handoff.md to this vault and give me its source ID.' }
+      ])}</dl>
+      <details class="skill-sample"><summary>Try a question with a sample file</summary>
+        <ol><li>Download <a href="examples/incident-guide.md" download="incident-guide.md">incident-guide.md</a>. In the <strong>peer-kb terminal</strong>, type <code>/add</code>, drop in the file, press <kbd>Enter</kbd> and then <kbd>S</kbd> to save.</li>
+        <li>In the same agent chat, ask “Which time zone does incident-guide.md use? Quote the passage and cite the file.”</li></ol>
+        <p>Expect “Record every incident timestamp in UTC.” with a source and chunk ID.</p>
+      </details>
+      <h3 id="msgvault">Optional MsgVault skills</h3>
+      <p>These work with your local message archive. If you have MsgVault, run <code>msgvault skills install</code> in your shell to add them to your agent. <a href="https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/agent-skills.md">MsgVault skill guide</a></p>
+      <dl class="skill-list">
+        ${skillEntry('msgvault-search', 'Use it when you need the original email or chat thread from your archive.', 'Find the conversation about the replacement charger.')}
+        ${skillEntry('msgvault-attachments', 'Use it when the item you need is a file attached to a message.', 'Find the PDF invoice attached to my last order.')}
+        ${skillEntry('msgvault-analytics', 'Use it when you need counts or trends across messages.', 'How many emails arrived each week last month?')}
+        ${skillEntry('msgvault-feedback', 'Use it when feedback in a message needs a decision or follow-up. It can record and track that work in Kata.', 'Draft a Kata follow-up for the feedback in the thread we just found.')}
+      </dl>
+    </section>
+    <section aria-labelledby="terminal">
+      <h2 id="terminal"><span class="product-name">peer-kb</span> terminal commands</h2>
+      <p>Run <code>peer-kb</code> in your shell. Type <kbd>/</kbd> inside the vault browser to choose a command.</p>
+      <dl class="how-commands">
+        <div><dt><code>/create</code></dt><dd>Start a new vault and give it a name.</dd></div>
+        <div><dt><code>/join</code></dt><dd>Use a private invitation someone sent you.</dd></div>
+        <div><dt><code>/files</code></dt><dd>Browse the files in your selected vault.</dd></div>
+        <div><dt><code>/add</code></dt><dd>Choose a file or folder, up to 100 MiB per file. A folder includes its subfolders. Review the file list and press <kbd>S</kbd> to save.</dd></div>
+        <div><dt><code>/search</code></dt><dd>Find passages in the selected vault.</dd></div>
+        <div><dt><code>/share</code></dt><dd>Invite a peer privately or approve their member code.</dd></div>
+        <div><dt><code>/switch</code></dt><dd>Open a different vault you’ve created or joined.</dd></div>
+        <div id="import-msgvault"><dt><code>/import msgvault</code></dt><dd>Share a thread from your local <strong>MsgVault</strong> archive. Choose the thread and dates, review the messages, then press <kbd>S</kbd>. Peers can ask the peer-kb skill about that saved copy.</dd></div>
+        <div><dt><code>/quit</code></dt><dd>Close the terminal browser.</dd></div>
+      </dl>
+      <p>QVAC Core extracts and embeds text locally for each supported file, including Markdown and text-based PDFs. Folder imports skip unsupported files such as ZIPs. The terminal shows each file’s search status. A file with no extractable text has no searchable passages.</p>
+    </section>
+  </div>
+  <script src="skills.js" defer></script>
+</main>`,
+  'how',
 )
 
 function verificationPage(markdown) {
@@ -176,6 +259,7 @@ const embedded = illustrated.replace(
 )
 if (!publicDir) {
   await writeFile(new URL('guide.html', site), guide)
+  await writeFile(new URL('how-it-works.html', site), howItWorks)
   await writeFile(new URL('verification.html', site), verificationPage(verification))
   await rm(new URL('research.html', site), { force: true })
   if (embedded !== illustrated) await writeFile(exampleFile, embedded)
@@ -189,14 +273,12 @@ if (!publicDir) {
   const generated = new Map([
     ['index.html', atSiteRoot(await readFile(new URL('index.html', site), 'utf8'))],
     ['guide.html', atSiteRoot(guide)],
+    ['how-it-works.html', atSiteRoot(howItWorks)],
     ['verification.html', atSiteRoot(verificationPage(verification))],
     ['showcase.html', embedded],
     [
       'docs/guide.md',
-      (await readFile(new URL('docs/guide.md', root), 'utf8')).replaceAll(
-        '(../site/guide.html)',
-        '(../guide.html)',
-      ),
+      (await readFile(new URL('docs/guide.md', root), 'utf8')).replaceAll('(../site/', '(../'),
     ],
   ])
   const sources = [
@@ -205,6 +287,7 @@ if (!publicDir) {
     'site/mark.svg',
     'site/style.css',
     'site/setup.js',
+    'site/skills.js',
     'site/examples/incident-guide.md',
     'site/fonts/geist.woff2',
     'site/fonts/geist-mono.woff2',

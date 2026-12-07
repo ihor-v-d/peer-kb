@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161718"><title>How it works · peer-kb</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body class="docs-body">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="wrap top-inner">
+    <a class="brand" href="index.html" aria-label="peer-kb home"><img src="mark.svg" alt="" width="34" height="34"><span>peer-kb</span></a>
+    <nav aria-label="Main"><a class="home-link" href="index.html">Overview</a><a href="how-it-works.html" aria-current="page">How it works</a><a href="guide.html">Setup</a></nav>
+  </div></header>
+  <main id="main" class="wrap how-main">
+  <header class="how-intro" id="sync">
+    <h1>How it works</h1>
+    <p>Ask your agent about files in a shared vault, or open peer-kb to browse and add files yourself.</p>
+    <nav class="how-jump" aria-label="On this page"><a href="#agent">Agent skills</a><a href="#terminal">Terminal commands</a></nav>
+    <details class="how-sync"><summary>How peers sync files</summary><p>Approved peers exchange files when they can reach each other. Downloaded originals open offline. Local search works offline once both the passages and the embedding model are on your device.</p>
+      <a class="paper-link" href="../docs/images/peer-sync.html">See the sync diagram <span aria-hidden="true">↗</span></a>
+    </details>
+  </header>
+  <div class="docs-content how-content">
+    <section aria-labelledby="agent" class="skill-reference">
+      <h2 id="agent">Agent skills</h2>
+      <p>Paste a message into your agent’s chat and press <kbd>Enter</kbd>. Start the skill name with <code>$</code> in Codex or <code>/</code> in Claude Code.</p>
+      <fieldset class="skill-picker" hidden><legend>Show examples for</legend>
+        <label><input type="radio" name="skill-client" value="codex" checked> Codex</label>
+        <label><input type="radio" name="skill-client" value="claude"> Claude Code</label>
+      </fieldset>
+      <h3>Included with peer-kb</h3>
+      <dl id="peer-kb-examples" class="skill-list"><div class="skill-entry">
+    <dt><code>peer-kb</code></dt>
+    <dd><p>Use it with your shared vault. Substitute your own filenames and folder paths.</p><div class="skill-prompt">
+      <strong class="skill-purpose">Browse files</strong>
+      <div class="skill-example"><code id="example-peer-kb" tabindex="-1" data-skill-message>$peer-kb List the files in my vault.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-peer-kb" aria-label="Copy peer-kb example, browse files" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div>
+<div class="skill-prompt">
+      <strong class="skill-purpose">Find and cite a passage</strong>
+      <div class="skill-example"><code id="example-peer-kb-2" tabindex="-1" data-skill-message>$peer-kb What should the next shift check? Quote incident-guide.md and cite the passage.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-peer-kb-2" aria-label="Copy peer-kb example, find and cite a passage" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div>
+<div class="skill-prompt">
+      <strong class="skill-purpose">Verify a citation</strong>
+      <div class="skill-example"><code id="example-peer-kb-3" tabindex="-1" data-skill-message>$peer-kb Open the source from your last citation and quote the surrounding paragraph.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-peer-kb-3" aria-label="Copy peer-kb example, verify a citation" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div>
+<div class="skill-prompt">
+      <strong class="skill-purpose">Search imported messages</strong>
+      <div class="skill-example"><code id="example-peer-kb-4" tabindex="-1" data-skill-message>$peer-kb Find the launch date we agreed on in the conversation I imported from MsgVault. Cite the message.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-peer-kb-4" aria-label="Copy peer-kb example, search imported messages" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div>
+<div class="skill-prompt">
+      <strong class="skill-purpose">Preview a folder</strong>
+      <div class="skill-example"><code id="example-peer-kb-5" tabindex="-1" data-skill-message>$peer-kb Preview ./notes and show which files would be added or skipped.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-peer-kb-5" aria-label="Copy peer-kb example, preview a folder" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div>
+<div class="skill-prompt">
+      <strong class="skill-purpose">Save a file</strong>
+      <div class="skill-example"><code id="example-peer-kb-6" tabindex="-1" data-skill-message>$peer-kb Add ./handoff.md to this vault and give me its source ID.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-peer-kb-6" aria-label="Copy peer-kb example, save a file" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div></dd></div></dl>
+      <details class="skill-sample"><summary>Try a question with a sample file</summary>
+        <ol><li>Download <a href="examples/incident-guide.md" download="incident-guide.md">incident-guide.md</a>. In the <strong>peer-kb terminal</strong>, type <code>/add</code>, drop in the file, press <kbd>Enter</kbd> and then <kbd>S</kbd> to save.</li>
+        <li>In the same agent chat, ask “Which time zone does incident-guide.md use? Quote the passage and cite the file.”</li></ol>
+        <p>Expect “Record every incident timestamp in UTC.” with a source and chunk ID.</p>
+      </details>
+      <h3 id="msgvault">Optional MsgVault skills</h3>
+      <p>These work with your local message archive. If you have MsgVault, run <code>msgvault skills install</code> in your shell to add them to your agent. <a href="https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/agent-skills.md">MsgVault skill guide</a></p>
+      <dl class="skill-list">
+        <div class="skill-entry">
+    <dt><code>msgvault-search</code></dt>
+    <dd><p>Use it when you need the original email or chat thread from your archive.</p><div class="skill-prompt">
+      
+      <div class="skill-example"><code id="example-msgvault-search" tabindex="-1" data-skill-message>$msgvault-search Find the conversation about the replacement charger.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-msgvault-search" aria-label="Copy msgvault-search example" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div></dd></div>
+        <div class="skill-entry">
+    <dt><code>msgvault-attachments</code></dt>
+    <dd><p>Use it when the item you need is a file attached to a message.</p><div class="skill-prompt">
+      
+      <div class="skill-example"><code id="example-msgvault-attachments" tabindex="-1" data-skill-message>$msgvault-attachments Find the PDF invoice attached to my last order.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-msgvault-attachments" aria-label="Copy msgvault-attachments example" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div></dd></div>
+        <div class="skill-entry">
+    <dt><code>msgvault-analytics</code></dt>
+    <dd><p>Use it when you need counts or trends across messages.</p><div class="skill-prompt">
+      
+      <div class="skill-example"><code id="example-msgvault-analytics" tabindex="-1" data-skill-message>$msgvault-analytics How many emails arrived each week last month?</code>
+      <button type="button" class="skill-copy" data-copy-example="example-msgvault-analytics" aria-label="Copy msgvault-analytics example" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div></dd></div>
+        <div class="skill-entry">
+    <dt><code>msgvault-feedback</code></dt>
+    <dd><p>Use it when feedback in a message needs a decision or follow-up. It can record and track that work in Kata.</p><div class="skill-prompt">
+      
+      <div class="skill-example"><code id="example-msgvault-feedback" tabindex="-1" data-skill-message>$msgvault-feedback Draft a Kata follow-up for the feedback in the thread we just found.</code>
+      <button type="button" class="skill-copy" data-copy-example="example-msgvault-feedback" aria-label="Copy msgvault-feedback example" hidden>Copy</button></div>
+      <span class="skill-feedback" role="status"></span>
+    </div></dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="terminal">
+      <h2 id="terminal"><span class="product-name">peer-kb</span> terminal commands</h2>
+      <p>Run <code>peer-kb</code> in your shell. Type <kbd>/</kbd> inside the vault browser to choose a command.</p>
+      <dl class="how-commands">
+        <div><dt><code>/create</code></dt><dd>Start a new vault and give it a name.</dd></div>
+        <div><dt><code>/join</code></dt><dd>Use a private invitation someone sent you.</dd></div>
+        <div><dt><code>/files</code></dt><dd>Browse the files in your selected vault.</dd></div>
+        <div><dt><code>/add</code></dt><dd>Choose a file or folder, up to 100 MiB per file. A folder includes its subfolders. Review the file list and press <kbd>S</kbd> to save.</dd></div>
+        <div><dt><code>/search</code></dt><dd>Find passages in the selected vault.</dd></div>
+        <div><dt><code>/share</code></dt><dd>Invite a peer privately or approve their member code.</dd></div>
+        <div><dt><code>/switch</code></dt><dd>Open a different vault you’ve created or joined.</dd></div>
+        <div id="import-msgvault"><dt><code>/import msgvault</code></dt><dd>Share a thread from your local <strong>MsgVault</strong> archive. Choose the thread and dates, review the messages, then press <kbd>S</kbd>. Peers can ask the peer-kb skill about that saved copy.</dd></div>
+        <div><dt><code>/quit</code></dt><dd>Close the terminal browser.</dd></div>
+      </dl>
+      <p>QVAC Core extracts and embeds text locally for each supported file, including Markdown and text-based PDFs. Folder imports skip unsupported files such as ZIPs. The terminal shows each file’s search status. A file with no extractable text has no searchable passages.</p>
+    </section>
+  </div>
+  <script src="skills.js" defer></script>
+</main>
+  <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html">Verification</a><a href="../LICENSE">License</a></nav></div></footer>
+</body>
+</html>

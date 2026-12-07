@@ -2,7 +2,7 @@
 
 A shared vault for your terminal, Claude Code, and Codex. Add a document on one machine, find a passage on another, and cite the file it came from. Each participant runs their own peer.
 
-[Set up with your agent](site/guide.html) · [Watch the example](showcase.html) · [Research](docs/research.md) · [Verification](docs/verification.md)
+[Set up with your agent](site/guide.html) · [How it works](site/how-it-works.html) · [Watch the example](showcase.html) · [Research](docs/research.md) · [Verification](docs/verification.md)
 
 ## Start here
 
@@ -18,7 +18,7 @@ In the **peer-kb terminal**, use the arrow keys to browse files and Enter to pre
 
 ## Use an agent
 
-Send `$peer-kb List the files in my vault.` in a **Codex chat**, or `/peer-kb List the files in my vault.` in a **Claude Code chat**. Then ask a question about a listed document, such as “What is the equipment allowance? Cite the passage.” The skill returns the source filename, source ID, chunk ID, and page when available.
+Send `$peer-kb List the files in my vault.` in a **Codex chat**, or `/peer-kb List the files in my vault.` in a **Claude Code chat**. Then ask a question about a listed document, such as “What is the equipment allowance? Cite the passage.” The skill returns the source filename, source ID, chunk ID, and page when available. [Skill list and examples](site/how-it-works.html#agent)
 
 For scripts, use the CLI with `--json`.
 
