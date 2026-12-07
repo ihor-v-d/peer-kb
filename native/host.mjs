@@ -15,8 +15,9 @@ import { modelCache, MODEL } from './model-cache.mjs'
 export { MODEL }
 
 export async function openHost(root, options = {}) {
-  const staged = path.join(root, 'staged-import.tmp')
-  if (fs.existsSync(staged)) fs.unlinkSync(staged)
+  // An interrupted import from an older release can leave this private staging file behind.
+  const legacyStage = path.join(root, 'staged-import.tmp')
+  if (fs.existsSync(legacyStage)) fs.unlinkSync(legacyStage)
   const modelsDir = await modelCache(root)
   const sdkHome = path.join(root, 'sdk')
   const config = configureSdkStorage({ home: sdkHome, models: modelsDir })
@@ -44,7 +45,7 @@ export async function openHost(root, options = {}) {
   const core = new Core(() => server, {
     logger,
     storagePath: path.join(root, 'core'),
-    app: { version: '0.22.0', build: 'peer-kb/0.1.3', channel: 'prod' },
+    app: { version: '0.22.0', build: 'peer-kb/0.1.4', channel: 'prod' },
     device: {
       name: 'peer-kb · ' + os.hostname(),
       capabilityProfile: 'mid',
@@ -82,7 +83,7 @@ export async function openHost(root, options = {}) {
         }
       }
     )
-    return { engine, harness, core, close, modelsDir, staged }
+    return { engine, harness, core, close, modelsDir, root }
   } catch (error) {
     await close().catch(() => {})
     throw error

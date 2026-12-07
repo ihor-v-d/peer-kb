@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { promises as fs } from 'node:fs'
+import { promises as fs, watch } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -16,7 +16,9 @@ test(
       exports = path.join(dir, 'exports')
     await Promise.all([fs.mkdir(docs), fs.mkdir(exports)])
     const stop = await owner(root)
+    let watcher
     t.after(async () => {
+      watcher?.close()
       await stop()
       await fs.rm(dir, { recursive: true, force: true })
     })
@@ -45,6 +47,10 @@ test(
         throw e
       }
     }
+    const profileChanges = new Set()
+    watcher = watch(root, (event, name) => {
+      if (name) profileChanges.add(name)
+    })
     await assert.rejects(restricted('allow-add'), { code: 'ERR_ACCESS_DENIED' })
     await assert.rejects(restricted('add', file), { code: 'ADD_DISABLED' })
     await run(root, 'allow-add')
@@ -61,6 +67,22 @@ test(
       code: 'ERR_ACCESS_DENIED'
     })
     await assert.rejects(fs.stat(path.join(docs, 'export.md')), { code: 'ENOENT' })
-    assert.equal((await run(root, 'files')).documents.length, 1)
+    flags.push('--allow-fs-write=' + root)
+    const second = path.join(docs, 'second.md')
+    await fs.writeFile(second, 'Another reviewed document.')
+    const after = await restricted('add', docs, '--preview')
+    const again = await restricted('add', docs, '--review', after.review)
+    assert.equal(again.documents.length, 2)
+    assert.equal(again.documents.find((d) => d.name.endsWith('notes.md')).sourceId, id)
+    const copy = path.join(exports, 'another.md')
+    await restricted('read', id, '--output', copy)
+    assert.deepEqual(await fs.readFile(copy), await fs.readFile(file))
+    await assert.rejects(restricted('read', id, '--output', destination), { code: 'EEXIST' })
+    assert.ok(
+      [...profileChanges].every(
+        (name) => name !== 'staged-import.tmp' && !name.startsWith('.peer-kb-export-')
+      )
+    )
+    assert.equal((await run(root, 'files')).documents.length, 2)
   }
 )

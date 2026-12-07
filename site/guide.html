@@ -23,16 +23,16 @@
     <label for="setup-prompt">Full setup prompt</label>
     <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. You may reuse a current copy installed from my selected checkout or its release. Otherwise install from the source below before running peer-kb. Check peer-kb --version after installation.
 
-From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.3. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.3.tgz. If you need the checkout path, ask me for it.
+From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.
 
 In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.
 
 Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create &quot;&lt;chosen name&gt;&quot; --json with that name as one literal argument. If I choose join, have me run peer-kb join in my own terminal and enter the invitation from a workspace administrator at the private prompt. Once I join the workspace, have me give my member code to any current member of the vault for approval. Never ask me to paste an invitation into this conversation.</textarea>
-    <p id="install-source">Build from your selected checkout · v0.1.3</p>
+    <p id="install-source">Build from your selected checkout · v0.1.4</p>
   </details>
   <p class="setup-next"><a class="text-link" href="how-it-works.html#agent">Already set up? See which skill to use.</a></p>
-  <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text. For a local preview, copy the address of the <a href="../peer-kb-0.1.3.tgz">matching local archive</a> and give your agent that file or URL as its installation source.</p></noscript>
-  <script type="application/json" id="setup-build">{"version":"0.1.3","archive":"peer-kb-0.1.3.tgz","hostedInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.3. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.3.tgz. If you need the checkout path, ask me for it.","checkoutInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.3. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.3.tgz. If you need the checkout path, ask me for it.","localPreview":true}</script>
+  <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text. For a local preview, copy the address of the <a href="../peer-kb-0.1.4.tgz">matching local archive</a> and give your agent that file or URL as its installation source.</p></noscript>
+  <script type="application/json" id="setup-build">{"version":"0.1.4","archive":"peer-kb-0.1.4.tgz","hostedInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.","checkoutInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.","localPreview":true}</script>
   <script src="setup.js" defer></script>
 </main>
   <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html">Verification</a><a href="../LICENSE">License</a></nav></div></footer>

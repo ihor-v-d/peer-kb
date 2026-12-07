@@ -33,7 +33,7 @@ peer-kb search 'equipment allowance' --wait 15 --json
 
 The terminal shows the files before you confirm. To allow unattended additions to a specific vault, run `peer-kb allow-add --vault <id>`. Turn this off with `--off`. For an agent write, use `peer-kb add ./note.md --vault <id> --request-id note-v1 --json`. The same request ID, bytes and filename can be retried safely on that profile.
 
-The process that runs `peer-kb` reads import files and writes `read --output` exports with its own filesystem permissions. An agent with read-only access to the profile can connect to a running peer over local IPC and add files to vaults where the profile owner has enabled `allow-add`. A process with write access to the private profile can change that setting.
+The process that runs `peer-kb` reads import files and writes `read --output` exports with its own filesystem permissions. A running peer verifies one document at a time in memory before sharing its bytes. An agent with read-only access to the profile can connect to a running peer over local IPC and add files to vaults where the profile owner has enabled `allow-add`. A process with write access to the private profile can change that setting.
 
 For a folder, paste or drag its path into `/add`, review the list and press **S**. Each supported file keeps its relative path and gets its own source ID. The preview lists skipped entries, including hidden files, symbolic links, `node_modules`, unsupported binaries and files over 100 MiB. To preview from a shell, run `peer-kb add ./notes --preview --json`. Repeating the same folder command reuses unchanged documents on that profile. Adding changed content without a request ID saves a new source.
 
@@ -65,7 +65,7 @@ npm test
 npm run test:peers
 ```
 
-Open `site/guide.html` in the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.3.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
+Open `site/guide.html` in the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.4.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
 
 A GitHub release tagged `v<package version>` runs `release.yml`. It tests the package and attaches the tarball to that release. The guide uses the release from the repository it was built for, or builds from the checkout you select. To also publish the same archive to npm, first establish ownership of the package, configure this repository as its trusted publisher, and set the repository variable `PUBLISH_TO_NPM` to `true`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 

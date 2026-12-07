@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import type { Socket } from 'node:net'
 import path from 'node:path'
@@ -132,33 +132,21 @@ async function sendInput(wire: Wire, item: Item) {
   }
 }
 
-async function receiveInput(wire: Wire, plan: Prepared, index: number, target?: string) {
+type WriteChunk = (bytes: Buffer) => Promise<void>
+async function receiveInput(wire: Wire, plan: Prepared, index: number, write: WriteChunk) {
+  const item = plan.files[index]
+  if (!item) throw invalid()
   wire.socket.setTimeout(60000)
   try {
-    return await readInput(wire, plan, index, target)
+    await wire.send({ input: index })
+    if ((await wire.packet(256)).bytes !== item.bytes) throw invalid()
+    for await (const chunk of wire.bytes(item.bytes)) await write(chunk)
+    if (!(await wire.packet(256)).complete) throw invalid()
   } catch (error) {
     if (wire.socket.destroyed) throw lost()
     throw error
   } finally {
     wire.socket.setTimeout(0)
-  }
-}
-async function readInput(wire: Wire, plan: Prepared, index: number, target?: string) {
-  const item = plan.files[index]
-  if (!item) throw invalid()
-  await wire.send({ input: index })
-  if ((await wire.packet(256)).bytes !== item.bytes) throw invalid()
-  const file = target ? await fs.open(target, 'wx', 0o600) : null
-  const digest = createHash('sha256')
-  try {
-    for await (const chunk of wire.bytes(item.bytes)) {
-      digest.update(chunk)
-      if (file) await file.writeFile(chunk)
-    }
-    if (!(await wire.packet(256)).complete) throw invalid()
-    return { size: item.bytes, digest: digest.digest('hex') }
-  } finally {
-    await file?.close()
   }
 }
 
@@ -217,8 +205,15 @@ export async function callRemote(wire: Wire, root: string, request: Request) {
   }
 }
 
-export type Input = (index: number, stage: boolean) => Promise<{ size: number; digest: string }>
-export type Dispatch = (req: Request & { prepared?: Prepared }, input?: Input) => Promise<unknown>
+export type Transfer = {
+  input?: (index: number, write: WriteChunk) => Promise<void>
+  startExport?: (result: unknown) => Promise<void>
+  writeExport?: WriteChunk
+}
+export type Dispatch = (
+  req: Request & { prepared?: Prepared; transferOriginal?: boolean },
+  transfer?: Transfer
+) => Promise<unknown>
 const commands = new Set([
   'add',
   'read',
@@ -287,33 +282,27 @@ export async function handleRemote(wire: Wire, root: string, packet: any, dispat
     }
   }
   if (exportOriginal) {
-    const dir = await fs.mkdtemp(path.join(root, '.peer-kb-export-'))
-    const file = path.join(dir, 'original')
     try {
-      const { output, ...result } = (await dispatch({ ...req, output: file })) as {
-        output: string
-        bytes: number
-      }
-      await wire.send({ ok: true, result })
-      const handle = await fs.open(file, 'r')
-      try {
-        for await (const chunk of handle.createReadStream()) await wire.write(chunk)
-      } finally {
-        await handle.close()
-      }
+      await dispatch(
+        { ...req, transferOriginal: true },
+        {
+          startExport: (result) => {
+            wire.socket.setTimeout(60000)
+            return wire.send({ ok: true, result })
+          },
+          writeExport: (bytes) => wire.write(bytes)
+        }
+      )
       await wire.send({ complete: true })
     } finally {
-      await fs.rm(dir, { force: true, recursive: true })
+      wire.socket.setTimeout(0)
     }
     return
   }
   const selection = plan && prepared(plan)
   const result = await dispatch(
     { ...req, prepared: selection, confirmed: !!interactive, settleIndex: !!waitForIndex },
-    selection
-      ? (index, stage) =>
-          receiveInput(wire, selection, index, stage ? path.join(root, 'staged-import.tmp') : undefined)
-      : undefined
+    selection ? { input: (index, write) => receiveInput(wire, selection, index, write) } : undefined
   )
   await wire.send({ ok: true, result })
 }

@@ -39,14 +39,30 @@ async function* requests() {
 try {
   host = await openHost(root)
   const input = requests()
-  host.receiveInput = async (index, stage) => {
-    send({ input: { index, stage } })
+  async function nextTransferFrame() {
     const { value } = await input.next()
-    if (!value?.ok)
-      throw Object.assign(new Error(value?.error?.message || 'Import interrupted.'), {
+    if (!value || value.ok === false)
+      throw Object.assign(new Error(value?.error?.message || 'Transfer interrupted.'), {
         code: value?.error?.code || 'CONNECTION_LOST'
       })
-    return value.result
+    return value
+  }
+  host.inputChunks = async function* (index) {
+    send({ input: index })
+    for (;;) {
+      const frame = await nextTransferFrame()
+      if (frame.ok) return
+      yield b4a.from(frame.data, 'base64')
+    }
+  }
+  host.sendOriginal = async (result, data) => {
+    send({ original: { result } })
+    await nextTransferFrame()
+    const blockSize = 128 * 1024
+    for (let at = 0; at < data.length; at += blockSize) {
+      send({ original: { data: b4a.toString(data.subarray(at, at + blockSize), 'base64') } })
+      await nextTransferFrame()
+    }
   }
   const run = session(host, root, existed)
   send({ ready: true })

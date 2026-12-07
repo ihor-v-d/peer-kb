@@ -64,34 +64,42 @@ function writeAll(fd, bytes) {
   }
 }
 
-async function stageInput(item, target) {
+async function* localInput(item) {
   const { file } = item
   const changed = () => new Fail('FILE_CHANGED', item.name + ' changed. Review it again.')
   if (fs.realpathSync(file) !== file || stamp(fs.lstatSync(file)) !== item.stamp) throw changed()
-  const digest = crypto.createHash('sha256')
-  const input = fs.openSync(file, 'r')
-  let fd, source
-  let size = 0
+  const fd = fs.openSync(file, 'r')
+  let source
   try {
-    if (stamp(fs.fstatSync(input)) !== item.stamp) throw changed()
-    if (target) fd = fs.openSync(target, 'wx', 0o600)
-    source = fs.createReadStream(file, { fd: input })
-    for await (const bytes of source) {
-      size += bytes.length
-      if (size > MAX_BYTES) throw new Fail('INVALID_FILE', 'The source exceeds 100 MiB.')
-      if (fd !== undefined) writeAll(fd, bytes)
-      digest.update(bytes)
-    }
-    if (size !== item.bytes || stamp(fs.lstatSync(file)) !== item.stamp) throw changed()
-    return { size, digest: digest.digest('hex') }
+    if (stamp(fs.fstatSync(fd)) !== item.stamp) throw changed()
+    source = fs.createReadStream(file, { fd, highWaterMark: 128 * 1024 })
+    yield* source
+    if (stamp(fs.lstatSync(file)) !== item.stamp) throw changed()
   } finally {
     if (source) source.destroy()
-    else fs.closeSync(input)
-    if (fd !== undefined) fs.closeSync(fd)
+    else fs.closeSync(fd)
   }
 }
 
-async function upload(engine, projectId, name, fileId, staged, size) {
+async function collectInput(item, stream, keep) {
+  if (!Number.isSafeInteger(item.bytes) || item.bytes < 0 || item.bytes > MAX_BYTES)
+    throw new Fail('INVALID_FILE', 'Supply a regular file up to 100 MiB.')
+  // Hold one document in the worker so the upload and receipt use the very same bytes.
+  const data = keep ? b4a.allocUnsafe(item.bytes) : null
+  const digest = crypto.createHash('sha256')
+  let size = 0
+  for await (const bytes of stream) {
+    if (size + bytes.length > item.bytes) throw new Fail('FILE_CHANGED', 'The file grew during import.')
+    data?.set(bytes, size)
+    digest.update(bytes)
+    size += bytes.length
+  }
+  if (size !== item.bytes) throw new Fail('FILE_CHANGED', 'The file changed during import.')
+  return { data, digest: digest.digest('hex') }
+}
+
+async function upload(engine, projectId, name, fileId, data) {
+  const size = data.byteLength
   const stream = engine.uploadKnowledge()
   const receipt = (async () => {
     let last
@@ -109,8 +117,9 @@ async function upload(engine, projectId, name, fileId, staged, size) {
       mimeType: mimeFor(name),
       totalBytes: size
     })
-    for await (const bytes of fs.createReadStream(staged, { highWaterMark: 128 * 1024 })) {
-      if (!stream.write({ data: bytes })) await Promise.race([drained(stream), receipt])
+    const blockSize = 128 * 1024
+    for (let offset = 0; offset < size; offset += blockSize) {
+      if (!stream.write({ data: data.subarray(offset, offset + blockSize) })) await Promise.race([drained(stream), receipt])
     }
     stream.end()
     await receipt
@@ -184,8 +193,8 @@ export async function add(host, context, args, state, save) {
   const { projectId, entries } = vault
   if (!args.preview && !args.confirmed && !state.allowed?.includes(projectId))
     throw new Fail('ADD_DISABLED', 'Enable agent imports in this vault with allow-add.')
-  const plan = args.prepared || planImport(args.file, path.dirname(host.staged))
-  const input = args.prepared ? (item, target) => host.receiveInput(item.index, !!target) : stageInput
+  const plan = args.prepared || planImport(args.file, host.root)
+  const input = (item, keep) => collectInput(item, args.prepared ? host.inputChunks(item.index) : localInput(item), keep)
   const review = hash([projectId, plan.review])
   if (args.review && args.review !== review)
     throw new Fail('SELECTION_CHANGED', 'The selected files changed. Review them again before saving.')
@@ -253,28 +262,23 @@ export async function add(host, context, args, state, save) {
 
 async function addFile(host, projectId, item, folder, requestId, existing, state, save, input) {
   const { name } = item
-  try {
-    // Both the receipt digest and Core's upload must refer to the same immutable bytes.
-    const { digest, size } = await input(item, host.staged)
-    const ticket = importTicket(folder, name, requestId, digest) || crypto.randomUUID()
-    const key = requestKey(projectId, ticket)
-    const old = state.requests?.[key]
-    if (old && (old.digest !== digest || old.name !== name))
-      throw new Fail('REQUEST_CONFLICT', 'This request ID belongs to another input.')
-    const fileId = old?.fileId || crypto.randomUUID()
-    if (!old) {
-      state.requests ??= {}
-      state.requests[key] = { digest, name, fileId }
-      save()
-    }
-    if (!existing.has(fileId)) {
-      await upload(host.engine, projectId, name, fileId, host.staged, size)
-      existing.add(fileId)
-    }
-    return { name, ticket, sourceId: fileId }
-  } finally {
-    if (fs.existsSync(host.staged)) fs.unlinkSync(host.staged)
+  const { digest, data } = await input(item, true)
+  const ticket = importTicket(folder, name, requestId, digest) || crypto.randomUUID()
+  const key = requestKey(projectId, ticket)
+  const old = state.requests?.[key]
+  if (old && (old.digest !== digest || old.name !== name))
+    throw new Fail('REQUEST_CONFLICT', 'This request ID belongs to another input.')
+  const fileId = old?.fileId || crypto.randomUUID()
+  if (!old) {
+    state.requests ??= {}
+    state.requests[key] = { digest, name, fileId }
+    save()
   }
+  if (!existing.has(fileId)) {
+    await upload(host.engine, projectId, name, fileId, data)
+    existing.add(fileId)
+  }
+  return { name, ticket, sourceId: fileId }
 }
 
 function drained(stream) {
@@ -301,14 +305,20 @@ export async function read(host, context, args) {
   const entry = entries.find((e) => e.knowledge.id === args.sourceId)
   if (!entry) throw new Fail('SOURCE_NOT_FOUND', 'No live project document has that ID.')
   const k = entry.knowledge
-  if (!args.output && (k.byteLength > INLINE_BYTES || !/^(text\/|application\/json)/i.test(k.mimeType))) {
+  if (
+    !args.output && !args.transferOriginal &&
+    (k.byteLength > INLINE_BYTES || !/^(text\/|application\/json)/i.test(k.mimeType))
+  ) {
     throw new Fail('OUTPUT_REQUIRED', 'Use --output with a new filename to save this original.')
   }
+  if (args.transferOriginal &&
+      (!Number.isSafeInteger(k.byteLength) || k.byteLength < 0 || k.byteLength > MAX_BYTES))
+    throw new Fail('INVALID_FILE', 'The original exceeds the supported size.')
   const tmp = args.output && path.join(path.dirname(args.output), '.peer-kb-' + crypto.randomUUID())
   let fd = tmp ? fs.openSync(tmp, 'wx', 0o600) : null
   let stream
   let timer
-  const parts = []
+  const data = fd === null ? b4a.allocUnsafe(k.byteLength) : null
   let count = 0
   try {
     stream = host.engine.downloadKnowledge({ meshId: projectId, blobId: k.blobId })
@@ -327,7 +337,7 @@ export async function read(host, context, args) {
       if (count + frame.data.length > k.byteLength)
         throw new Fail('INCOMPLETE_ORIGINAL', 'The download exceeded its document length.')
       if (fd !== null) writeAll(fd, frame.data)
-      else parts.push(frame.data)
+      else data.set(frame.data, count)
       count += frame.data.length
     }
     if (count !== k.byteLength)
@@ -341,14 +351,12 @@ export async function read(host, context, args) {
       fd = null
       fs.linkSync(tmp, args.output)
     }
-    return {
-      projectId,
-      sourceId: k.id,
-      name: k.fileName,
-      bytes: count,
-      original: 'verified',
-      ...(args.output ? { output: args.output } : { text: b4a.toString(b4a.concat(parts), 'utf8') })
+    const result = { projectId, sourceId: k.id, name: k.fileName, bytes: count, original: 'verified' }
+    if (args.transferOriginal) {
+      await host.sendOriginal(result, data)
+      return result
     }
+    return { ...result, ...(args.output ? { output: args.output } : { text: b4a.toString(data, 'utf8') }) }
   } finally {
     clearTimeout(timer)
     stream?.destroy()

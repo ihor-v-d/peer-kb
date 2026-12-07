@@ -16,7 +16,7 @@ import {
   unwrap,
   Wire,
   type Dispatch,
-  type Input,
+  type Transfer,
   type Reply
 } from './exchange.js'
 
@@ -35,7 +35,7 @@ export class Worker {
   readonly closed: Promise<void>
   private failure?: Error
   private booted = false
-  private input?: Input
+  private transfer?: Transfer
   readonly ready: Promise<void>
   constructor(root: string) {
     this.job = spawnBare({ args: [entry, root], stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
@@ -59,14 +59,13 @@ export class Worker {
       if (!line.startsWith('PEER-KB ')) return
       try {
         const packet = JSON.parse(line.slice(8))
-        if (packet.input) {
-          const { index, stage } = packet.input
-          const supply = this.input
-          if (!supply) throw new Failure('PROTOCOL_ERROR', 'Unexpected native input request.')
-          supply(index, stage).then(
-            (result) => this.answer({ ok: true, result }),
-            (e) => this.answer({ ok: false, error: problem(e) })
-          )
+        if ('input' in packet || packet.original) {
+          void this.transferFrame(packet)
+            .then(
+              () => this.answer({ ok: true }),
+              (e) => this.answer({ ok: false, error: problem(e) })
+            )
+            .catch((e) => this.stop(e))
           return
         }
         this.next?.resolve(packet)
@@ -106,18 +105,30 @@ export class Worker {
       this.next = { resolve, reject }
     })
   }
-  private answer(reply: Reply) {
-    this.job.stdin.write(JSON.stringify(reply) + '\n')
+  private async transferFrame(packet: { input?: number; original?: { result?: unknown; data?: string } }) {
+    const transfer = this.transfer
+    if (packet.input !== undefined && transfer?.input)
+      return transfer.input(packet.input, (bytes) => this.answer({ data: bytes.toString('base64') }))
+    if (packet.original && 'result' in packet.original && transfer?.startExport)
+      return transfer.startExport(packet.original.result)
+    if (typeof packet.original?.data === 'string' && transfer?.writeExport)
+      return transfer.writeExport(Buffer.from(packet.original.data, 'base64'))
+    throw new Failure('PROTOCOL_ERROR', 'Unexpected native transfer request.')
   }
-  async request(req: Request, input?: Input) {
+  private answer(reply: Reply | { data: string }) {
+    return new Promise<void>((resolve, reject) =>
+      this.job.stdin.write(JSON.stringify(reply) + '\n', (e) => (e ? reject(e) : resolve()))
+    )
+  }
+  async request(req: Request, transfer?: Transfer) {
     await this.ready
-    this.input = input
+    this.transfer = transfer
     const response = this.packet()
     this.job.stdin.write(JSON.stringify(req) + '\n')
     try {
       return unwrap(await response)
     } finally {
-      this.input = undefined
+      this.transfer = undefined
     }
   }
   async close() {
@@ -134,7 +145,7 @@ export class Worker {
 }
 
 type Endpoint = { address: string; token: string; protocol?: number }
-const version = 2
+const version = 3
 const upgrade = () =>
   new Failure(
     'PEER_UPGRADE_REQUIRED',
@@ -188,8 +199,8 @@ async function serve(
   const sockets = new Set<Socket>()
   const serving = new Set<Promise<void>>()
   let queued = Promise.resolve()
-  const dispatch: Dispatch = (req, input) => {
-    const result = queued.then(() => worker.request(req, input))
+  const dispatch: Dispatch = (req, transfer) => {
+    const result = queued.then(() => worker.request(req, transfer))
     queued = result.then(
       () => {},
       () => {}
