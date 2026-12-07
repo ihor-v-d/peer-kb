@@ -28,6 +28,7 @@ type Selection = {
   files: { name: string; bytes: number }[]
   skipped: Problem[]
   review: string
+  capacity: { selectedBytes: number; usedBytes: number; capBytes: number; proposedBytes: number | null }
 }
 type FolderResult = { documents: Doc[]; failed: Problem[] }
 type Hit = { sourceId: string; name: string; excerpt: string; chunkId: string; page: number | null }
@@ -42,8 +43,14 @@ const actions = [
   ['import msgvault', 'Read a local MsgVault archive'],
   ['quit', 'Close peer-kb']
 ]
-const size = (n: number) =>
-  n < 1024 ? n + ' B' : n < 1048576 ? Math.ceil(n / 1024) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB'
+function size(n: number) {
+  if (n < 1024) return n + ' B'
+  if (n < 1024 ** 2) return Math.ceil(n / 1024) + ' KiB'
+  if (n < 1024 ** 3) return (n / 1024 ** 2).toFixed(1) + ' MiB'
+  return (n / 1024 ** 3).toFixed(2) + ' GiB'
+}
+const limitSize = (n: number) =>
+  n >= 1024 ** 2 && n % (1024 ** 2) === 0 ? (n / 1024 ** 2).toLocaleString('en-US') + ' MiB' : size(n)
 const localPath = (p: string) =>
   p === '~' ? homedir() : path.resolve(p.startsWith('~/') ? path.join(homedir(), p.slice(2)) : p)
 
@@ -139,20 +146,36 @@ export async function browser(root: string) {
     const count = plan.files.length
     const skipped = plan.skipped.map((s) => s.name + ' · ' + s.reason)
     const summary = count + (count === 1 ? ' file' : ' files')
+    const { selectedBytes, usedBytes, capBytes, proposedBytes } = plan.capacity
     const parts = folder ? [plan.name, ...plan.files.map((f) => f.name + ' · ' + size(f.bytes))] : [file]
+    const available = size(Math.max(0, capBytes - usedBytes))
+    parts.unshift(size(selectedBytes) + ' selected · ' + available + ' available', '')
+    if (proposedBytes)
+      parts.unshift(`Vault limit would increase from ${limitSize(capBytes)} to ${limitSize(proposedBytes)}.`)
     if (skipped.length) parts.push('', 'Skipped (' + skipped.length + ')', ...skipped)
     if (!count) {
       await ui.view('No files to add', parts.join('\n') + (skipped.length ? '' : '\nThis folder is empty.'))
       return
     }
     const title = 'Share ' + (folder ? summary : 'this file') + ' with ' + vault.name + '?'
-    if (!(await ui.view(title, parts.join('\n'), { key: 's', label: 'Save to this vault' }))) return
+    const action = { key: 's', label: proposedBytes ? 'Review capacity increase' : 'Save to this vault' }
+    if (!(await ui.view(title, parts.join('\n'), action))) return
+    if (proposedBytes) {
+      const body = [
+        vault.name, '',
+        'Current limit  ' + limitSize(capBytes),
+        'New limit      ' + limitSize(proposedBytes), '',
+        'This changes the storage limit for everyone in this vault.'
+      ].join('\n')
+      if (!(await ui.view('Raise the vault limit?', body, { key: 'r', label: 'Raise limit and save' }))) return
+    }
     ui.busy('Saving and indexing ' + summary + '…')
     const result = await request<FolderResult | Doc>({
       ...req,
       confirmed: true,
       settleIndex: true,
-      review: plan.review
+      review: plan.review,
+      growToBytes: proposedBytes ?? undefined
     })
     if ('documents' in result) {
       notice =

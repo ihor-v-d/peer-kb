@@ -116,14 +116,14 @@
         <div><dt><code>/create</code></dt><dd>Start a new vault and give it a name.</dd></div>
         <div><dt><code>/join</code></dt><dd>Use a private invitation someone sent you.</dd></div>
         <div><dt><code>/files</code></dt><dd>Browse the files in your selected vault.</dd></div>
-        <div><dt><code>/add</code></dt><dd>Choose a file or folder, up to 100 MiB per file. A folder includes its subfolders. Review the file list and press <kbd>S</kbd> to save.</dd></div>
+        <div><dt><code>/add</code></dt><dd>Choose a file or folder, including its subfolders. Press <kbd>S</kbd> to review and save. A vault starts at 1 GiB. If it needs more room, press <kbd>R</kbd> to confirm the new limit. Each file can be up to 100 MiB.</dd></div>
         <div><dt><code>/search</code></dt><dd>Find passages in the selected vault.</dd></div>
         <div><dt><code>/share</code></dt><dd>Invite a peer privately or approve their member code.</dd></div>
         <div><dt><code>/switch</code></dt><dd>Open a different vault you’ve created or joined.</dd></div>
         <div id="import-msgvault"><dt><code>/import msgvault</code></dt><dd>Share a thread from your local <strong>MsgVault</strong> archive. Choose the thread and dates, review the messages, then press <kbd>S</kbd>. Peers can ask the peer-kb skill about that saved copy.</dd></div>
         <div><dt><code>/quit</code></dt><dd>Close the terminal browser.</dd></div>
       </dl>
-      <p>QVAC Core extracts and embeds text locally for each supported file, including Markdown and text-based PDFs. Folder imports skip unsupported files such as ZIPs. The terminal shows each file’s search status. A file with no extractable text has no searchable passages.</p>
+      <p>QVAC Core indexes text locally from Markdown, Office files and text-based PDFs. The terminal shows each file’s search status. Scans may need OCR before they’re searchable. Folder imports skip unsupported files such as ZIPs.</p>
     </section>
   </div>
   <script src="skills.js" defer></script>

@@ -28,6 +28,7 @@ export type Request = {
   confirmed?: boolean
   preview?: boolean
   review?: string
+  growToBytes?: number
   off?: boolean
   device?: boolean
   waitMs?: number
@@ -51,6 +52,7 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   --vault <id>   --profile <directory>   --json   --wait <seconds>
   --limit <1..25> for search. Use --request-id <id> to retry an add.
   add --preview returns a token for saving that selection with --review <token>.
+  If it needs more capacity, confirm with --review <token> --grow-to <proposed bytes>.
   In the peer-kb terminal, type / for commands. /import msgvault reads a local MsgVault archive.
 `
 
@@ -81,6 +83,7 @@ export function parse(argv: string[]) {
       'request-id': { type: 'string' },
       preview: { type: 'boolean' },
       review: { type: 'string' },
+      'grow-to': { type: 'string' },
       wait: { type: 'string' },
       limit: { type: 'string' },
       off: { type: 'boolean' },
@@ -113,7 +116,7 @@ export function parse(argv: string[]) {
     list: ['workspace', 'project', 'vault'],
     search: ['workspace', 'project', 'vault', 'wait', 'limit'],
     read: ['workspace', 'project', 'vault', 'output', 'wait'],
-    add: ['workspace', 'project', 'vault', 'request-id', 'preview', 'review'],
+    add: ['workspace', 'project', 'vault', 'request-id', 'preview', 'review', 'grow-to'],
     'allow-add': ['workspace', 'project', 'vault', 'off'],
     status: ['project', 'workspace', 'vault'],
     serve: [],
@@ -182,6 +185,10 @@ export function parse(argv: string[]) {
       if (!/^[a-f0-9]{64}$/.test(v.review) || v.preview)
         throw new Failure('USAGE', 'Pass the review value from add --preview when saving.')
       req.review = v.review
+    }
+    if (v['grow-to'] !== undefined) {
+      if (!req.review) throw new Failure('USAGE', 'A capacity increase requires the token from add --preview.')
+      req.growToBytes = number(v['grow-to'], 1, Number.MAX_SAFE_INTEGER)
     }
     if (v['request-id'] !== undefined && !/^[\w.:-]{1,128}$/.test(v['request-id']))
       throw new Failure('USAGE', 'Use 1 to 128 letters, digits or . _ : - for the request ID.')

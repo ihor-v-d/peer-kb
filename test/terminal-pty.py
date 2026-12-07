@@ -120,6 +120,41 @@ def exercise(directory):
         assert child.wait(timeout=45) == 0
         assert not (profile / 'endpoint.json').exists()
 
+        used = json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))['usedBytes']
+        vault = next(v for v in listing['vaults'] if v['name'] == 'Field notes')
+        subprocess.run(['node', REPO / 'native/node_modules/bare-runtime/bin/bare',
+                        REPO / 'test/set-cap-fixture.mjs', profile, vault['vaultId'], str(used + 1)], check=True)
+        overflow = Path(directory) / 'Extra notes'
+        overflow.mkdir()
+        (overflow / 'late.md').write_text('The evening dispatch leaves at nine.')
+        buffer = b''
+        child = launch()
+        see('Files · 3')
+
+        def review_increase():
+            keys('/add\r')
+            see('file or folder to add')
+            keys(str(overflow) + '\r')
+            see('Vault limit would increase')
+            see('to 1 MiB.')
+            see('Review capacity increase')
+            keys('s')
+            see('Raise the vault limit?')
+            see('Raise limit and save')
+
+        review_increase()
+        keys('\x1b')
+        see('Files · 3')
+        cancelled = json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
+        assert cancelled['capBytes'] == used + 1 and len(cancelled['documents']) == 3
+        review_increase()
+        keys('r')
+        see('1 file in vault', timeout=180)
+        saved = json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
+        assert saved['capBytes'] == 2 ** 20 and len(saved['documents']) == 4
+        keys('q')
+        see('\x1b[?1049l')
+        assert child.wait(timeout=45) == 0
     finally:
         if child.poll() is None:
             child.terminate()
@@ -131,4 +166,4 @@ def exercise(directory):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='peer-kb-terminal-') as tmp:
         exercise(tmp)
-    print('Terminal onboarding, folder drops, cancel/save, search with citation, vault switching, and browsing passed.')
+    print('Terminal onboarding, folder drops, cancel/save, search with citation, vault switching, browsing and capacity confirmation passed.')

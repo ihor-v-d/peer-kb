@@ -271,6 +271,7 @@ export function session(host, root, existed) {
       }
       case 'add':
       case 'add path':
+      case 'add with capacity':
         return add(host, ctx, args, state, save)
       case 'read':
         return read(host, ctx, args)

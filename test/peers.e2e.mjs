@@ -8,6 +8,64 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { cli, runFile, run, owner } from './cli-helpers.mjs'
 
+test('a vault grows only for new bytes after the reviewed increase is confirmed', { timeout: 150000 }, async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'peer-kb-capacity-'))
+  const profile = path.join(dir, 'profile')
+  const folder = path.join(dir, 'Notes')
+  await fs.mkdir(folder)
+  let stop
+  t.after(async () => {
+    if (stop) await stop()
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 })
+  })
+  const vault = await run(profile, 'create', 'Field notes')
+  await runFile(process.execPath, [
+    fileURLToPath(new URL('../native/node_modules/bare-runtime/bin/bare', import.meta.url)),
+    fileURLToPath(new URL('./set-cap-fixture.mjs', import.meta.url)), profile, vault.vaultId, '64'
+  ])
+  stop = await owner(profile)
+  await run(profile, 'allow-add')
+  await fs.writeFile(path.join(folder, 'existing.txt'), 'A'.repeat(40))
+  const first = (await run(profile, 'add', folder)).documents[0]
+  assert.equal((await run(profile, 'add', folder, '--preview')).capacity.proposedBytes, null)
+  await fs.writeFile(path.join(folder, 'new.txt'), 'B'.repeat(55))
+  const { review, capacity } = await run(profile, 'add', folder, '--preview')
+  assert.deepEqual(capacity, { selectedBytes: 95, usedBytes: 40, capBytes: 64, proposedBytes: 2 ** 20 })
+  const reviewed = ['add', folder, '--review', review]
+  await assert.rejects(run(profile, ...reviewed), { code: 'VAULT_CAPACITY' })
+  await assert.rejects(run(profile, ...reviewed, '--grow-to', '65'), { code: 'VAULT_CAPACITY' })
+  await run(profile, 'allow-add', '--off')
+  await assert.rejects(run(profile, ...reviewed, '--grow-to', String(2 ** 20)), { code: 'ADD_DISABLED' })
+  await run(profile, 'allow-add')
+  const extra = path.join(folder, 'later.md')
+  await fs.writeFile(extra, 'Added after the preview.')
+  await assert.rejects(run(profile, ...reviewed, '--grow-to', String(2 ** 20)), { code: 'SELECTION_CHANGED' })
+  await fs.unlink(extra)
+  const before = await run(profile, 'files')
+  assert.equal(before.capBytes, 64)
+  assert.deepEqual(before.documents.map((d) => d.sourceId), [first.sourceId])
+  const saved = await run(profile, ...reviewed, '--grow-to', String(2 ** 20))
+  assert.equal(saved.documents.length, 2)
+  assert.deepEqual(saved.failed, [])
+  assert.equal(saved.documents[0].sourceId, first.sourceId)
+  await run(profile, ...reviewed, '--grow-to', String(4 * 2 ** 20))
+  const after = await run(profile, 'files')
+  assert.equal(after.capBytes, 2 ** 20)
+  assert.equal(after.usedBytes, 95)
+
+  const large = path.join(dir, 'Large')
+  await fs.mkdir(large)
+  for (let i = 0; i < 22; i++) {
+    const file = path.join(large, i + '.txt')
+    await fs.writeFile(file, 'a'.repeat(4096))
+    await fs.truncate(file, 96 * 2 ** 20)
+  }
+  const oversized = await run(profile, 'add', large, '--preview')
+  assert.equal(oversized.files.length, 22)
+  assert.equal(oversized.capacity.proposedBytes, (22 * 96 + 1) * 2 ** 20)
+  assert.equal((await run(profile, 'files')).capBytes, 2 ** 20)
+})
+
 test(
   'a mixed folder keeps relative paths and Core citations on cold reopen',
   { timeout: 180000 },

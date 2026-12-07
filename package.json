@@ -1,6 +1,6 @@
 {
   "name": "peer-kb",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A peer-synced vault for your terminal, Claude Code and Codex.",
   "type": "module",
   "license": "Apache-2.0",

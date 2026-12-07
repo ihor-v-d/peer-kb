@@ -76,6 +76,10 @@ test('parse only accepts the options for that operation and resolves client path
   assert.equal(parse(['search', 'a', '--wait', '0', '--json']).req.waitMs, 0)
   assert.equal(parse(['search', 'a', '--limit', '4']).req.limit, 4)
   assert.match(parse(['add', 'manual.md', '--request-id', 'a-1']).req.file, /manual.md$/)
+  assert.throws(() => parse(['add', 'manual.md', '--grow-to', '1000']), /token/)
+  assert.throws(() => parse(['add', 'manual.md', '--review', 'a'.repeat(64), '--grow-to=-1']), /whole number/)
+  const confirmed = parse(['add', 'manual.md', '--review', 'a'.repeat(64), '--grow-to', '1048576'])
+  assert.equal(confirmed.req.growToBytes, 1048576)
 })
 
 test('profile rename reopens a legacy identity and asks for a choice when both roots exist', async () => {

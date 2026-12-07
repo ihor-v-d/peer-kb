@@ -33,6 +33,8 @@ The terminal shows the files before you confirm. To allow unattended additions t
 
 For a folder, paste or drag its path into `/add`, review the list and press **S**. Each supported file keeps its relative path and gets its own source ID. The preview lists skipped entries, including hidden files, symbolic links, `node_modules`, unsupported binaries and files over 100 MiB. To preview from a shell, run `peer-kb add ./notes --preview --json`. Repeating the same folder command reuses unchanged documents on that profile. Adding changed content without a request ID saves a new source.
 
+A new vault starts at 1 GiB. If an import needs more space, the preview shows the new limit. Press **S** to review it, then **R** to raise the limit and save. Esc cancels. The proposed limit fits the new files, rounded up to a whole MiB. Agents need your confirmation before adding `--grow-to <proposedBytes>` to a reviewed import.
+
 QVAC Core extracts and splits each supported document into passages, then uses the local embedding model for semantic search. Markdown, text PDFs and supported Office documents can return cited passages once indexed. Each file shows its indexing state. An accepted file with no extractable text can still be exported as an original.
 
 ![An agent follows a passage back to its source](docs/images/source-to-answer.svg)
@@ -59,7 +61,7 @@ npm test
 npm run test:peers
 ```
 
-Open `site/guide.html` next to the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.1.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
+Open `site/guide.html` next to the packed checkout for local setup, or run `npm install --global ./peer-kb-0.1.2.tgz`. To build a self-contained web directory, run `node site/build.mjs --public-dir <output>`.
 
 A published GitHub release tagged `v<package version>` runs `release.yml`. It tests, packs once, attaches that tarball to the release, and publishes the same bytes to npm. Configure the repository as an npm trusted publisher for that workflow before a public release. The hosted guide derives its GitHub fallback from the repository at build time. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
