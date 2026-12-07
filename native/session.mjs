@@ -1,0 +1,332 @@
+import fs from 'bare-fs'
+import path from 'bare-path'
+import b4a from 'b4a'
+import { MODEL } from './host.mjs'
+import { decodeMeshInvite } from '@qvac/core/invite'
+import { Fail, pause } from './errors.mjs'
+import { add, read, search } from './documents.mjs'
+import { asDocument, liveEntries } from './eligibility.mjs'
+
+const hex = (key) => key && b4a.toString(key, 'hex')
+const usable = (m) => !['kicked', 'leaving', 'error', 'needs-upgrade'].includes(m.state)
+const brief = (p) => ({ projectId: p.projectId, name: p.name })
+
+async function first(stream) {
+  try {
+    return (await stream[Symbol.asyncIterator]().next()).value
+  } finally {
+    stream.destroy()
+  }
+}
+
+export function session(host, root, existed) {
+  const { engine, harness } = host
+  const prefs = path.join(root, 'profile.json')
+  let state = fs.existsSync(prefs) ? JSON.parse(fs.readFileSync(prefs, 'utf8')) : {}
+  const save = () => {
+    fs.writeFileSync(prefs + '.tmp', JSON.stringify(state), { mode: 0o600 })
+    fs.renameSync(prefs + '.tmp', prefs)
+  }
+  async function workspaces() {
+    return ((await engine.listMeshes({})).meshes || []).filter((m) => m.workspace && usable(m))
+  }
+  async function projects(workspaceId) {
+    const rows = []
+    for (const w of await workspaces()) {
+      if (workspaceId && w.meshId !== workspaceId) continue
+      for (const p of (await engine.listProjects({ meshId: w.meshId })).projects || []) {
+        rows.push({ workspaceId: w.meshId, ...brief(p) })
+      }
+    }
+    return rows
+  }
+  async function context(args, withEntries = true) {
+    const id = args.project || state.projectId
+    if (!id) throw new Fail('NO_PROJECT', 'Create or join a vault, or use <vault-id> to select one.')
+    const workspace = args.workspace || (id === state.projectId ? state.workspaceId : undefined)
+    const p = (await projects(workspace)).find((p) => p.projectId === id)
+    if (!p) throw new Fail('PROJECT_UNAVAILABLE', 'This vault is unavailable to your identity.')
+    if (!withEntries) return p
+    const base = await engine.listKnowledgeBase({ meshId: id })
+    return { ...p, entries: liveEntries(base.entries), usedBytes: base.usedBytes, capBytes: base.capBytes }
+  }
+  async function resolveWorkspace(args) {
+    const available = await workspaces()
+    const id = args.workspace || state.workspaceId || (available.length === 1 && available[0].meshId)
+    if (!id || !available.some((w) => w.meshId === id))
+      throw new Fail('NO_WORKSPACE', 'Choose a joined workspace with --workspace <id>.')
+    return id
+  }
+  function selectVault(p) {
+    state.workspaceId = p.workspaceId
+    state.projectId = p.projectId
+    delete state.opening
+    save()
+  }
+  async function members(meshId) {
+    const [{ members }, { devices }, { id }] = await Promise.all([
+      engine.listMembers({ meshId }),
+      engine.listDevices({ meshId }),
+      engine.deviceInfo({})
+    ])
+    const own = hex(devices?.find((d) => b4a.equals(d.id, id))?.memberId)
+    return (members || [])
+      .filter((m) => !m.removed)
+      .map((m) => ({
+        memberId: hex(m.id),
+        name: m.name,
+        role: m.role,
+        self: own === hex(m.id)
+      }))
+  }
+  async function vaults() {
+    const rows = await projects()
+    const pending = []
+    for (const [vaultId, workspaceId] of Object.entries(state.joins || {})) {
+      const available = rows.find((p) => p.projectId === vaultId && p.workspaceId === workspaceId)
+      if (available) {
+        delete state.joins[vaultId]
+        if (state.opening === vaultId) selectVault(available)
+        else save()
+        continue
+      }
+      const mesh = (await workspaces()).find((w) => w.meshId === workspaceId && w.writable)
+      const own = mesh && (await members(workspaceId)).find((m) => m.self)
+      pending.push({
+        vaultId,
+        state: own ? 'awaiting-approval' : 'connecting',
+        memberCode: own ? 'peer-kb:' + vaultId + ':' + own.memberId : null
+      })
+    }
+    return {
+      vaults: rows.map((p) => ({ vaultId: p.projectId, name: p.name })),
+      selected: rows.some((p) => p.projectId === state.projectId) ? state.projectId : null,
+      pending
+    }
+  }
+  return async function run(args) {
+    const ctx = () => context(args)
+    switch (args.command) {
+      case 'create':
+      case 'init': {
+        const simple = args.command === 'create'
+        const name = simple ? args.name : args.workspace.trim()
+        const projectName = simple ? name : args.project.trim()
+        let pending = simple ? state.creations?.find((r) => r.project === name) : state.init
+        if (
+          (pending && (pending.workspace !== name || pending.project !== projectName)) ||
+          (!simple && !pending && state.workspaceId)
+        ) {
+          throw new Fail('PROFILE_IN_USE', 'Choose a new profile to initialize another workspace.')
+        }
+        if (!pending) {
+          pending = {
+            workspace: name,
+            project: projectName,
+            before: (await workspaces()).map((w) => w.meshId)
+          }
+          if (simple) (state.creations ??= []).push(pending)
+          else state.init = pending
+          save()
+        }
+        const init = pending
+        // Previous profiles only recorded the selection after creating the workspace.
+        if (!init.before && !init.workspaceId) init.workspaceId = state.workspaceId
+        if (!init.workspaceId) {
+          const candidates = (await workspaces()).filter(
+            (w) => w.name === name && !init.before?.includes(w.meshId)
+          )
+          if (candidates.length > 1)
+            throw new Fail(
+              'INIT_AMBIGUOUS',
+              'Multiple new workspaces match this interrupted initialization. Inspect projects and select one.'
+            )
+          init.workspaceId =
+            candidates[0]?.meshId || (await engine.createWorkspace({ config: { name } })).meshId
+          delete init.before
+          save()
+        }
+        if (!init.projectId) {
+          const candidates = (await projects(init.workspaceId)).filter((p) => p.name === projectName)
+          if (candidates.length > 1)
+            throw new Fail(
+              'INIT_AMBIGUOUS',
+              'Several projects match this interrupted initialization. Use an explicit project ID.'
+            )
+          init.projectId =
+            candidates[0]?.projectId ||
+            (await engine.createProject({ meshId: init.workspaceId, config: { name: projectName } }))
+              .projectId
+          save()
+        }
+        const result = await context({ workspace: init.workspaceId, project: init.projectId }, false)
+        selectVault(result)
+        return simple ? { vaultId: result.projectId, name: result.name } : result
+      }
+      case 'vaults':
+        return vaults()
+      case 'projects':
+        return {
+          projects: await projects(args.workspace),
+          workspaces: (await workspaces()).map((w) => ({ workspaceId: w.meshId, name: w.name || w.label })),
+          selected: state.projectId || null
+        }
+      case 'use': {
+        const p = await context(args, false)
+        selectVault(p)
+        return { ...p, vaultId: p.projectId }
+      }
+      case 'share':
+      case 'invite': {
+        const target = args.command === 'share' ? await context(args, false) : null
+        const id = target?.workspaceId || (args.device ? undefined : await resolveWorkspace(args))
+        const { invite } = await engine.meshInvite(args.device ? {} : { member: true, meshId: id })
+        if (!invite) throw new Fail('INVITE_UNAVAILABLE', 'Core could not create an invitation.')
+        if (target)
+          return { vaultId: target.projectId, invite: 'peer-kb://join/' + target.projectId + '#' + invite }
+        return { invite, kind: args.device ? 'device' : 'workspace' }
+      }
+      case 'join':
+      case 'pair': {
+        const invite = decodeMeshInvite(args.invite)
+        if (!invite) throw new Fail('BAD_INVITE', 'Core could not decode the invitation.')
+        if (!!invite.memberInvite !== (args.command === 'join'))
+          throw new Fail('WRONG_INVITE_KIND', 'Use join for people and pair for your own Workbench device.')
+        if (args.command === 'pair' && (existed || state.bound || state.workspaceId))
+          throw new Fail('PROFILE_IN_USE', 'Pair into a fresh profile to protect the existing identity.')
+        const targetId = hex(invite.baseKey)
+        const known = (await engine.listMeshes({})).meshes?.find((m) => m.meshId === targetId && usable(m))
+        if (!known || args.command === 'pair') {
+          try {
+            await engine.joinMesh({ invite: args.invite })
+          } catch {
+            throw new Fail('JOIN_FAILED', 'Could not join with this invitation.')
+          }
+        }
+        if (args.project && args.command === 'join') {
+          state.joins ??= {}
+          state.joins[args.project] = targetId
+          state.opening = args.project
+        }
+        state.bound = true
+        existed = true
+        save()
+        const until = Date.now() + (args.waitMs ?? 12000)
+        let writable = false
+        do {
+          const meshes = (await engine.listMeshes({})).meshes || []
+          const mesh = meshes.find((m) => m.meshId === targetId)
+          if (mesh?.writable && usable(mesh)) {
+            writable = true
+            if (mesh.workspace && !state.projectId) {
+              state.workspaceId = mesh.meshId
+              save()
+            }
+            break
+          }
+          await pause(250)
+        } while (Date.now() < until)
+        if (args.project && args.command === 'join') {
+          const info = await vaults()
+          return (
+            info.pending.find((p) => p.vaultId === args.project) || { state: 'joined', vaultId: args.project }
+          )
+        }
+        return {
+          kind: args.command === 'join' ? 'member' : 'device',
+          state: writable ? 'joined' : 'joining',
+          workspaceId: args.command === 'join' ? targetId : null
+        }
+      }
+      case 'members': {
+        const meshId = await resolveWorkspace(args)
+        return { workspaceId: meshId, members: await members(meshId) }
+      }
+      case 'approve':
+      case 'grant': {
+        const p = await context(args, false)
+        if (args.command === 'approve' && p.projectId !== args.sourceId)
+          throw new Fail('WRONG_VAULT', 'This member code belongs to a different vault.')
+        const memberId = b4a.from(args.memberId, 'hex')
+        const { members } = await engine.listMembers({ meshId: p.workspaceId })
+        if (!members?.some((m) => !m.removed && b4a.equals(m.id, memberId)))
+          throw new Fail('MEMBER_NOT_FOUND', 'Wait for this participant to appear in members.')
+        const updated = await engine.addProjectMember({
+          meshId: p.workspaceId,
+          projectId: p.projectId,
+          memberId
+        })
+        return args.command === 'approve'
+          ? { vaultId: p.projectId, memberId: args.memberId, approved: true }
+          : { ...brief(updated), memberId: args.memberId }
+      }
+      case 'allow-add': {
+        const p = await context(args, false)
+        const allowed = new Set(state.allowed || [])
+        if (args.off) allowed.delete(p.projectId)
+        else allowed.add(p.projectId)
+        state.allowed = [...allowed]
+        save()
+        return { projectId: p.projectId, addEnabled: !args.off }
+      }
+      case 'add':
+        return add(host, ctx, args, state, save)
+      case 'read':
+        return read(host, ctx, args)
+      case 'search':
+        return search(host, ctx, args)
+      case 'files':
+      case 'list': {
+        const p = await context(args, false)
+        const cache = (await engine.listLocalFiles({ meshId: p.projectId })).files || []
+        const { entries, usedBytes, capBytes } = await ctx()
+        const documents = entries.map((e) => asDocument(e, cache))
+        if (args.command === 'files')
+          return { vaultId: p.projectId, name: p.name, usedBytes, capBytes, documents }
+        return { ...p, usedBytes, capBytes, documents }
+      }
+      case 'status': {
+        const network = await first(engine.networkWatch({}))
+        const summary = {
+          network: network.state,
+          connectedPeers: network.peerCount,
+          selected: state.projectId || null,
+          embeddingModel: MODEL
+        }
+        if (!args.project && !state.projectId) return summary
+        const { projectId, entries } = await ctx()
+        const sync = await first(engine.syncStatusWatch({ meshId: projectId }))
+        return {
+          ...summary,
+          projectId,
+          sync: sync.state,
+          pendingOps: sync.pendingOps,
+          pendingUploads: sync.pendingUploads,
+          documents: entries.length,
+          loaded: entries.filter((e) => e.loaded).length,
+          addEnabled: !!state.allowed?.includes(projectId)
+        }
+      }
+      case 'model status':
+      case 'model fetch': {
+        if (args.command === 'model fetch') {
+          for await (const event of harness.download({ model: MODEL, addon: 'embeddings' })) {
+            if (event.type === 'error' || event.type === 'aborted')
+              throw new Fail('MODEL_UNAVAILABLE', event.message || 'The model download stopped.')
+          }
+        }
+        const row = (await harness.list({ type: 'embeddings', cachedOnly: true })).find(
+          (m) => m.name === MODEL || m.name === 'EmbeddingGemma-300M-Q4_0'
+        )
+        return {
+          model: MODEL,
+          cached: !!row?.isCached,
+          bytes: row?.actualSize || null,
+          modelsDir: host.modelsDir
+        }
+      }
+      default:
+        throw new Fail('UNKNOWN_COMMAND', 'Unknown command.')
+    }
+  }
+}
