@@ -14,7 +14,8 @@ test('public setup installs from the selected repository or checkout', async (t)
   t.after(() => rm(target, { recursive: true, force: true }))
   const sha1 = '0123456789abcdef0123456789abcdef01234567'
   const sha256 = '0123456789abcdef'.repeat(4)
-  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8')
+  const readme = (await readFile(new URL('../README.md', import.meta.url), 'utf8'))
+    .replaceAll('\r\n', '\n')
   const cases = [
     ['example-owner/peer-kb', sha1], ['example-owner/peer-kb', sha256],
     ['', sha256], ['example-owner/..', sha1],
