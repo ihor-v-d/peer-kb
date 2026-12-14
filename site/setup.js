@@ -11,7 +11,10 @@
     address.hostname === '[::1]' ||
     /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(address.hostname)
   const localFile = address.protocol === 'file:'
-  if (build.localPreview && (localFile || (loopback && ['http:', 'https:'].includes(address.protocol)))) {
+  const served = ['http:', 'https:'].includes(address.protocol)
+  if (!build.localPreview && served) {
+    field.value = build.quickMessage.replace('start.md', () => new URL('start.md', address).href)
+  } else if (build.localPreview && (localFile || (loopback && served))) {
     const archive = new URL('../' + encodeURIComponent(build.archive), address)
     let install
     if (localFile) {
@@ -43,7 +46,6 @@
     } catch {
       delete status.dataset.confirmed
       button.querySelector('span').textContent = 'Copy setup prompt'
-      document.getElementById('prompt-details').open = true
       field.focus()
       field.select()
       field.setSelectionRange(0, field.value.length)

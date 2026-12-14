@@ -7,11 +7,11 @@
         width="960"
         height="600"
       >
-        <title id="peer-sync-title">How peers share a vault</title>
-        <desc id="peer-sync-desc">
-          Each participant’s CLI uses a local vault replica, which exchanges vault records with
-          authorized peers and can retrieve file bytes from a peer that holds them.
-        </desc>
+        <title id="peer-sync-title">How Holepunch connects peers</title>
+        <desc id="peer-sync-desc">Ada and Ben use Hyperswarm to announce or look up a shared discovery
+          topic on HyperDHT. HyperDHT can use UDP hole punching to establish a direct route.
+          When reachable, the two peers exchange signed Hypercore blocks through Corestore over a
+          separate end-to-end Noise-encrypted connection.</desc>
         <defs>
           <style>
             @font-face {
@@ -123,59 +123,14 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
       */
-            text {
-              font-family: Geist, Arial, sans-serif;
-              fill: #f2f3f3;
-            }
-            .sub {
-              fill: #b5bcba;
-            }
-            .technical {
-              font-family: 'Geist Mono', monospace;
-            }
-            .section {
-              fill: #16e3c1;
-              letter-spacing: 2px;
-            }
-            .peer {
-              font-size: 20px;
-              font-weight: 510;
-            }
-            .node {
-              font-size: 24px;
-              font-weight: 550;
-              letter-spacing: -0.7px;
-            }
-            .detail {
-              font-size: 16px;
-              fill: #b5bcba;
-            }
-            .shell {
-              fill: #222525;
-              stroke: #49504b;
-              stroke-width: 1.5;
-            }
-            .replica {
-              fill: #20342f;
-              stroke: #368676;
-              stroke-width: 1.5;
-            }
-            .zone {
-              fill: #1b1d1c;
-              stroke: #38413c;
-              stroke-width: 1.5;
-              stroke-dasharray: 6 6;
-            }
-            .muted-line {
-              stroke: #9ea6a8;
-              stroke-width: 2;
-              fill: none;
-            }
-            .sync-line {
-              stroke: #16e3c1;
-              stroke-width: 2.5;
-              fill: none;
-            }
+            text { font-family: Geist, Arial, sans-serif; fill: #f2f3f3; }
+            .mono, .mono text { font-family: 'Geist Mono', monospace; }
+            .muted, .muted text { fill: #bdc5c2; }
+            .mint { fill: #40e9c8; }
+            .device { fill: #212725; stroke: #66776e; stroke-width: 2; }
+            .lookup { fill: none; stroke: #9eaea6; stroke-width: 2; stroke-dasharray: 6 6; }
+            .network-name { font-size: 30px; font-weight: 580; letter-spacing: -0.8px; }
+            .actor { font-size: 26px; font-weight: 560; }
           </style>
           <marker
             id="peer-sync-mint-arrow"
@@ -201,53 +156,53 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </marker>
         </defs>
         <rect width="960" height="600" fill="#161718" />
-        <text class="technical section" x="44" y="52" font-size="16">PEER-KB / PEER REPLICATION</text>
-        <text x="44" y="112" font-size="48" font-weight="530" letter-spacing="-2.6">
-          How peers share a vault
-        </text>
-        <text class="sub" x="44" y="152" font-size="20">
-          People and their agents use the CLI on their own machine.
-        </text>
-        <rect class="zone" x="44" y="196" width="308" height="300" rx="12" />
-        <rect class="zone" x="608" y="196" width="308" height="300" rx="12" />
-        <g class="peer">
-          <text x="68" y="236">Participant A</text>
-          <text x="632" y="236">Participant B</text>
+        <text x="44" y="76" font-size="48" font-weight="550" letter-spacing="-2">How Holepunch connects peers</text>
+        <text class="muted" x="44" y="120" font-size="22">Two approved peers open the same vault on different networks.</text>
+
+        <path class="lookup" d="M156 308V216Q156 204 168 204H312" marker-end="url(#peer-sync-muted-arrow)" />
+        <path class="lookup" d="M804 308V216Q804 204 792 204H648" marker-end="url(#peer-sync-muted-arrow)" />
+        <g class="mono muted" font-size="16" text-anchor="middle">
+          <text x="196" y="184">Announce topic</text>
+          <text x="768" y="184">Look up peers</text>
         </g>
-        <path class="muted-line" d="M198 328v46" marker-end="url(#peer-sync-muted-arrow)" />
-        <path class="muted-line" d="M762 328v46" marker-end="url(#peer-sync-muted-arrow)" />
-        <path
-          class="sync-line"
-          d="M330 408H630"
-          marker-start="url(#peer-sync-mint-arrow)"
-          marker-end="url(#peer-sync-mint-arrow)"
-        />
-        <path
-          class="muted-line"
-          d="M328 462H630"
-          stroke-dasharray="6 5"
-          marker-end="url(#peer-sync-muted-arrow)"
-        />
-        <text class="technical" x="480" y="392" text-anchor="middle" font-size="16">Vault records</text>
-        <text class="technical sub" x="480" y="448" text-anchor="middle" font-size="16">
-          Requested file bytes
-        </text>
-        <rect class="shell" x="68" y="256" width="260" height="72" rx="8" />
-        <rect class="shell" x="632" y="256" width="260" height="72" rx="8" />
-        <g text-anchor="middle" class="node">
-          <text x="198" y="300">peer-kb CLI</text>
-          <text x="762" y="300">peer-kb CLI</text>
+
+        <rect x="312" y="152" width="336" height="104" rx="8" fill="#222826" stroke="#66776e" stroke-width="2" />
+        <g fill="none" stroke="#b4c6bc" stroke-width="2">
+          <path d="M344 208H360Q368 208 368 200V188H384M368 208V228H384" />
+          <circle cx="340" cy="208" r="5" /><circle cx="388" cy="188" r="5" /><circle cx="388" cy="228" r="5" />
         </g>
-        <rect class="replica" x="68" y="376" width="260" height="96" rx="8" />
-        <rect class="replica" x="632" y="376" width="260" height="96" rx="8" />
+        <text class="network-name" x="412" y="199">HyperDHT</text>
+        <text class="muted" x="412" y="230" font-size="20">Peer discovery</text>
+
+        <path d="M268 392H692" fill="none" stroke="#16e3c1" stroke-width="3" marker-start="url(#peer-sync-mint-arrow)" marker-end="url(#peer-sync-mint-arrow)" />
+        <rect x="460" y="374" width="40" height="38" fill="#161718" />
+        <g fill="none" stroke="#40e9c8" stroke-width="2.5">
+          <path d="M472 388v-6a8 8 0 0 1 16 0v6" />
+          <rect x="468" y="388" width="24" height="18" rx="3" />
+        </g>
         <g text-anchor="middle">
-          <text class="node" x="198" y="418">Local vault replica</text>
-          <text class="detail" x="198" y="448">Source available here</text>
-          <text class="node" x="762" y="418">Local vault replica</text>
-          <text class="detail" x="762" y="448">Same vault identity</text>
+          <text class="mint actor" x="480" y="320">Direct peer connection</text>
+          <text x="480" y="354" font-size="21">End-to-end encrypted with Noise</text>
+          <text class="muted" x="480" y="440" font-size="18">Corestore replicates signed Hypercore logs</text>
         </g>
-        <path d="M44 532H916" stroke="#343937" />
-        <text class="sub" x="44" y="568" font-size="18">
-          A source can appear in the vault listing before its original bytes arrive.
-        </text>
+
+        <g class="device">
+          <rect x="48" y="308" width="220" height="148" rx="8" />
+          <rect x="692" y="308" width="220" height="148" rx="8" />
+          <path d="M40 456H276L268 468H48ZM684 456H920L912 468H692Z" />
+        </g>
+        <g text-anchor="middle">
+          <text class="actor" x="158" y="356">Ada’s laptop</text>
+          <text class="actor" x="802" y="356">Ben’s laptop</text>
+          <g class="mono" font-size="18">
+            <text x="158" y="398">Hyperswarm</text><text x="802" y="398">Hyperswarm</text>
+          </g>
+          <g class="muted" font-size="18">
+            <text x="158" y="432">QVAC Core</text><text x="802" y="432">QVAC Core</text>
+          </g>
+        </g>
+
+        <path d="M44 512H916" stroke="#424c46" />
+        <text class="muted" x="44" y="550" font-size="20">HyperDHT can use UDP hole punching to connect peers behind routers.</text>
+        <text class="muted" x="44" y="578" font-size="18">A direct route depends on the networks. Missing file blocks need a reachable peer with a copy.</text>
       </svg>

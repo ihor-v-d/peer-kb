@@ -528,22 +528,12 @@ p {
   gap: 8px 20px;
   margin-bottom: 16px;
 }
-.how-jump a,
-.how-sync summary {
+.how-jump a {
   color: var(--green);
   font-size: 15px;
   font-weight: 550;
-}
-.how-jump a {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.how-sync summary {
-  width: fit-content;
-  cursor: pointer;
-}
-.how-sync p {
-  margin-block: 10px;
 }
 .how-content section + section {
   margin-top: 40px;
@@ -690,14 +680,22 @@ p {
   color: var(--green);
   font-size: 14px;
 }
-.skill-sample summary {
+.share-steps summary {
   width: fit-content;
   color: var(--green);
   cursor: pointer;
   font-weight: 550;
 }
-.skill-sample ol {
-  margin-block: 10px;
+.share-steps[open] summary,
+.network-map {
+  margin-bottom: 14px;
+}
+.first-steps li + li {
+  margin-top: 12px;
+}
+.first-steps li::marker {
+  color: var(--green);
+  font-weight: 600;
 }
 .setup-next {
   margin-top: 24px;
@@ -950,20 +948,34 @@ p {
   letter-spacing: -0.025em;
 }
 .prompt-card {
+  display: block;
+  padding: clamp(16px, 3vw, 26px);
   border: 1px solid #b5c5b9;
   border-top: 5px solid #99cab0;
   border-radius: 7px;
   background: var(--paper);
   color: var(--black);
 }
-.prompt-preview {
-  max-width: 700px;
-  padding: clamp(18px, 3.3vw, 34px);
-  font-size: clamp(22px, 3vw, 34px);
-  font-weight: 455;
-  line-height: 1.27;
-  letter-spacing: -0.05em;
-  text-wrap: pretty;
+.prompt-card span {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--green);
+  font: 550 14px/1.35 Geist, sans-serif;
+}
+.prompt-card textarea {
+  display: block;
+  width: 100%;
+  min-height: 7em;
+  max-height: 24rem;
+  field-sizing: content;
+  padding: 3px;
+  border: 0;
+  border-radius: 2px;
+  resize: vertical;
+  background: transparent;
+  color: var(--black);
+  font: 460 clamp(16px, 1.9vw, 20px)/1.45 var(--mono);
+  overflow-wrap: anywhere;
 }
 .setup-controls {
   display: flex;
@@ -1010,7 +1022,8 @@ p {
 .prompt-details {
   border-top: 1px solid var(--rule);
   color: var(--dim);
-  padding-top: 15px;
+  margin-top: 24px;
+  padding-block: 15px;
 }
 .prompt-details summary {
   width: fit-content;
@@ -1019,30 +1032,31 @@ p {
   font-size: 14px;
   font-weight: 500;
 }
-.prompt-details label,
-#install-source {
-  display: block;
-  font: 450 12px/1.45 var(--mono);
+.prompt-details p {
+  margin: 14px 0 8px;
 }
-.prompt-details label {
-  margin: 18px 0 7px;
-}
-.prompt-details textarea {
-  display: block;
-  width: 100%;
-  min-height: 180px;
-  height: clamp(220px, 26vw, 280px);
-  padding: 15px 17px;
-  resize: vertical;
-  border: 1px solid #445149;
+.prompt-details pre {
+  padding: 14px 16px;
   border-radius: 5px;
   background: #1d211e;
   color: #dfebe3;
-  font: 430 14px/1.55 var(--mono);
-  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+.prompt-details code {
+  font: 450 14px/1.55 var(--mono);
+}
+.setup-agents {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 5px 16px;
+}
+.setup-agents dd {
+  margin: 0;
 }
 #install-source {
   margin-top: 9px;
+  color: var(--dim);
+  font: 450 12px/1.45 var(--mono);
 }
 .setup-manual {
   margin-top: 16px;
@@ -1053,10 +1067,16 @@ p {
   text-decoration: underline;
 }
 @media (max-width: 540px) {
+  .prompt-card textarea { min-height: 11em; }
+  .setup-agents { grid-template-columns: 1fr; }
+  .setup-agents dd + dt { margin-top: 8px; }
   .setup-main h1 {
     font-size: clamp(46px, 12vw, 64px);
   }
   .footer-inner nav {
     gap: 12px;
   }
+}
+@media (max-width: 370px) {
+  .prompt-card textarea { min-height: 14em; }
 }

@@ -12,27 +12,44 @@
     <nav aria-label="Main"><a class="home-link" href="index.html">Overview</a><a href="how-it-works.html">How it works</a><a href="guide.html" aria-current="page">Setup</a></nav>
   </div></header>
   <main class="setup-main" id="main">
-  <h1>Set up <em>peer-kb</em></h1>
-  <p class="setup-lead">Paste this into Claude Code or Codex.</p>
-  <div class="prompt-card"><p class="prompt-preview">Install peer-kb and its skill for this agent. Help me create or join my first vault.</p></div>
+  <h1>Install <em>peer-kb</em></h1>
+  <p class="setup-lead">Paste this message into Claude Code or Codex. Your agent installs the CLI and its skill, then helps you check your first citation.</p>
+  <label class="prompt-card" for="setup-prompt"><span>Message for your agent</span>
+    <textarea id="setup-prompt" rows="4" readonly spellcheck="false" aria-describedby="copy-status">Set up peer-kb on this computer using Git, Node.js 22.12 or later and npm. Reuse a matching install from the selected checkout or release, or install it using the instructions below. Verify the installation with peer-kb --version.
+
+If the release archive is available, install it with npm.
+npm install --global 'https://github.com/ihor-v-d/peer-kb/releases/download/v0.1.4/peer-kb-0.1.4.tgz'
+If the release is unavailable, build from source. Clone https://github.com/ihor-v-d/peer-kb.git into a new directory. In that checkout, check that package.json names peer-kb 0.1.4. Run npm ci --ignore-scripts, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz.
+
+In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.
+
+Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create &quot;&lt;chosen name&gt;&quot; --json with that name as one literal argument. If I choose join, have me run peer-kb join in my own terminal and enter the invitation from a workspace administrator at the private prompt. Once I join the workspace, have me give my member code to any current member of the vault for approval. Never ask me to paste an invitation into this conversation.
+
+If I want to try the sample, help me add only incident-guide.md to my chosen vault. The installed package includes it at site/examples/incident-guide.md under the peer-kb directory in npm root -g. Have me open peer-kb, choose /add, enter the path, review the file and press S to save. Leave unattended writes at their current setting.
+
+Run `peer-kb search &quot;Which time zone does incident-guide.md use?&quot; --vault VAULT_ID --wait 15 --json` with the selected vault ID. If it is still indexing, report that and retry once. Open a hit with `peer-kb read SOURCE_ID --vault VAULT_ID --json`, using the actual IDs. Quote the original and give the filename, source ID and chunk ID from this vault. If the passage or original is unavailable, report what you could verify.</textarea>
+  </label>
   <div class="setup-controls">
     <button class="primary setup-copy" type="button" id="copy-prompt" aria-label="Copy setup prompt" hidden><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19"><path d="M8 8h12v13H8zM4 16H2V3h12v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Copy setup prompt</span></button>
     <p id="copy-status" role="status" aria-live="polite" aria-atomic="true"></p>
   </div>
-  <details class="prompt-details" id="prompt-details"><summary>View full prompt</summary>
-    <label for="setup-prompt">Full setup prompt</label>
-    <textarea id="setup-prompt" rows="8" readonly spellcheck="false" aria-describedby="install-source copy-status">Set up peer-kb for me on this computer. Use Node.js 22.12 or later and npm. You may reuse a current copy installed from my selected checkout or its release. Otherwise install from the source below before running peer-kb. Check peer-kb --version after installation.
-
-From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.
-
-In Codex, run peer-kb setup --agent codex --json. In Claude Code, run peer-kb setup --agent claude --json. Choose the command for the agent receiving this prompt.
-
-Reuse my selected vault, including on later runs. If vaults exist without a selection, ask which one to use. If I have no vaults, ask whether I want to create one or join an existing vault. If I choose create, ask for its name, then run peer-kb create &quot;&lt;chosen name&gt;&quot; --json with that name as one literal argument. If I choose join, have me run peer-kb join in my own terminal and enter the invitation from a workspace administrator at the private prompt. Once I join the workspace, have me give my member code to any current member of the vault for approval. Never ask me to paste an invitation into this conversation.</textarea>
-    <p id="install-source">Build from your selected checkout · v0.1.4</p>
+  <p class="setup-next"><a class="text-link" href="start.md">Read the agent instructions</a> · <a class="text-link" href="how-it-works.html#first-citation">Try the sample with a teammate</a></p>
+  <details class="prompt-details"><summary>Install in a terminal</summary>
+    <p>Use Git, Node.js 22.12 or later, and npm.</p>
+    <pre><code>git clone --depth 1 https://github.com/ihor-v-d/peer-kb.git
+cd peer-kb
+npm ci --ignore-scripts
+npm pack
+npm install --global ./peer-kb-0.1.4.tgz
+peer-kb --version</code></pre>
+    <p>Install the skill for your agent.</p>
+    <dl class="setup-agents"><dt>Claude Code</dt><dd><code>peer-kb setup --agent claude</code></dd>
+    <dt>Codex</dt><dd><code>peer-kb setup --agent codex</code></dd></dl>
+    <p>Run <code>peer-kb</code> to create or join a vault.</p>
   </details>
-  <p class="setup-next"><a class="text-link" href="how-it-works.html#agent">Already set up? See which skill to use.</a></p>
-  <noscript><p class="setup-manual">Open “View full prompt” to select and copy the text. For a local preview, copy the address of the <a href="../peer-kb-0.1.4.tgz">matching local archive</a> and give your agent that file or URL as its installation source.</p></noscript>
-  <script type="application/json" id="setup-build">{"version":"0.1.4","archive":"peer-kb-0.1.4.tgz","hostedInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.","checkoutInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.","localPreview":true}</script>
+  <p id="install-source">ihor-v-d/peer-kb · v0.1.4</p>
+  <noscript><p class="setup-manual">Select and copy the message above. If you already built the <a href="../peer-kb-0.1.4.tgz">local archive</a>, give your agent its path.</p></noscript>
+  <script type="application/json" id="setup-build">{"version":"0.1.4","archive":"peer-kb-0.1.4.tgz","hostedInstall":"If the release archive is available, install it with npm.\nnpm install --global 'https://github.com/ihor-v-d/peer-kb/releases/download/v0.1.4/peer-kb-0.1.4.tgz'\nIf the release is unavailable, build from source. Clone https://github.com/ihor-v-d/peer-kb.git into a new directory. In that checkout, check that package.json names peer-kb 0.1.4. Run npm ci --ignore-scripts, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz.","checkoutInstall":"From the peer-kb checkout I selected, check that package.json names peer-kb 0.1.4. Run npm ci --ignore-scripts, then npm pack, then npm install --global ./peer-kb-0.1.4.tgz. If you need the checkout path, ask me for it.","quickMessage":"Install peer-kb and its skill for this agent.\nRead start.md\nHelp me create or join a vault and verify my first citation.","localPreview":true}</script>
   <script src="setup.js" defer></script>
 </main>
   <footer class="footer"><div class="wrap footer-inner"><a class="brand" href="index.html"><img src="mark.svg" alt="" width="24" height="24"><span>peer-kb</span></a><span>An independent open-source project.</span><nav aria-label="Footer"><a href="verification.html">Verification</a><a href="../LICENSE">License</a></nav></div></footer>

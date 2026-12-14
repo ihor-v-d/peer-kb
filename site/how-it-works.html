@@ -14,13 +14,31 @@
   <main id="main" class="wrap how-main">
   <header class="how-intro" id="sync">
     <h1>How it works</h1>
-    <p>Ask your agent about files in a shared vault, or open peer-kb to browse and add files yourself.</p>
-    <nav class="how-jump" aria-label="On this page"><a href="#agent">Agent skills</a><a href="#terminal">Terminal commands</a></nav>
-    <details class="how-sync"><summary>How peers sync files</summary><p>Approved peers exchange files when they can reach each other. Downloaded originals open offline. Local search works offline once both the passages and the embedding model are on your device.</p>
-      <a class="paper-link" href="../docs/images/peer-sync.html">See the sync diagram <span aria-hidden="true">↗</span></a>
-    </details>
+    <p>Share one document, ask a question on another device, and follow the citation back to the original.</p>
+    <nav class="how-jump" aria-label="On this page"><a href="#first-citation">First citation</a><a href="#network">Peer network</a><a href="#agent">Agent skills</a><a href="#terminal">Terminal commands</a></nav>
+    <a class="text-link" href="guide.html">Install peer-kb and its skill</a>
   </header>
   <div class="docs-content how-content">
+    <section aria-labelledby="first-citation">
+      <h2 id="first-citation">Get your first citation</h2>
+      <ol class="first-steps">
+        <li><strong>Add one file.</strong> Download <a href="examples/incident-guide.md" download="incident-guide.md">incident-guide.md</a>. In the peer-kb terminal, open <code>/add</code>, enter the path, review it and press <kbd>S</kbd>.</li>
+        <li><strong>Ask your agent.</strong> In Claude Code, start with <code>/peer-kb</code>. In Codex, start with <code>$peer-kb</code>. Ask “Which time zone does incident-guide.md use? Quote the passage and cite the file.”</li>
+        <li><strong>Check the original.</strong> Ask your agent to open the cited source. The Timeline section says “Record every incident timestamp in UTC.” If the file still shows “indexing”, wait for “searchable” and ask again.</li>
+      </ol>
+      <details class="share-steps"><summary>Try it with a teammate</summary>
+        <ol class="first-steps">
+          <li><strong>Host.</strong> A workspace admin opens <code>/share</code> and sends the invitation privately. Keep a peer with the sample online.</li>
+          <li><strong>Guest.</strong> Open <code>/join</code>, paste the invitation into your terminal and send your member code back.</li>
+          <li><strong>Vault member.</strong> Approve the guest’s code in <code>/share</code>. The guest can now open the vault, ask the same question and verify the cited file on their device.</li>
+        </ol>
+      </details>
+    </section>
+    <section aria-labelledby="network">
+      <h2 id="network">Inside the Holepunch network</h2>
+      <a class="diagram-link network-map" href="../docs/images/peer-sync.html"><img src="../docs/images/peer-sync.svg" width="960" height="600" alt="Both peers look up a shared topic through HyperDHT. A separate direct Noise-encrypted connection carries their vault data." /></a>
+      <p>Hyperswarm discovers peers through HyperDHT. When a direct connection succeeds, Corestore replicates signed Hypercore logs over the encrypted link. A filename can arrive before its search index or original bytes. <a href="../docs/images/file-sync.html">See what reaches each peer.</a></p>
+    </section>
     <section aria-labelledby="agent" class="skill-reference">
       <h2 id="agent">Agent skills</h2>
       <p>Paste a message into your agent’s chat and press <kbd>Enter</kbd>. Start the skill name with <code>$</code> in Codex or <code>/</code> in Claude Code.</p>
@@ -67,11 +85,6 @@
       <button type="button" class="skill-copy" data-copy-example="example-peer-kb-6" aria-label="Copy peer-kb example, save a file" hidden>Copy</button></div>
       <span class="skill-feedback" role="status"></span>
     </div></dd></div></dl>
-      <details class="skill-sample"><summary>Try a question with a sample file</summary>
-        <ol><li>Download <a href="examples/incident-guide.md" download="incident-guide.md">incident-guide.md</a>. In the <strong>peer-kb terminal</strong>, type <code>/add</code>, drop in the file, press <kbd>Enter</kbd> and then <kbd>S</kbd> to save.</li>
-        <li>In the same agent chat, ask “Which time zone does incident-guide.md use? Quote the passage and cite the file.”</li></ol>
-        <p>Expect “Record every incident timestamp in UTC.” with a source and chunk ID.</p>
-      </details>
       <h3 id="msgvault">Optional MsgVault skills</h3>
       <p>These work with your local message archive. If you have MsgVault, run <code>msgvault skills install</code> in your shell to add them to your agent. <a href="https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/agent-skills.md">MsgVault skill guide</a></p>
       <dl class="skill-list">

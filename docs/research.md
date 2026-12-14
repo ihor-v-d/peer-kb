@@ -31,6 +31,14 @@ The vendor documents sandbox lifetimes from five minutes to twelve hours, one ho
 
 The parts worth reusing are the short path to first value, familiar file operations, explicit readiness and stable references. A hosted mount, remote MCP endpoint, billing system and broad storage product would each add a second product to build. A local skill calling a few scoped commands covers the first two agent integrations here. [FlashDrive documentation index](https://docs.flashdrive.space/llms.txt)
 
+## Delta’s first task and handoff
+
+DeltaDB keeps a causal history of code and agent conversations. A teammate can follow a change back to the thread that explains it, or join a shared Claude Code session. In Delta’s hosted setup, project files live on the machine and on Delta’s servers. [Delta overview](https://delta.dev/) · [Claude Code plugin](https://delta.dev/docs/cli/claude-code) · [Project storage](https://delta.dev/docs/getting-started/quick-start#prerequisites)
+
+Delta’s quick start gives readers a short message that points their agent to a Markdown guide. The reader and agent agree on a way to check their first task. Its sharing guide also spells out what each teammate does. peer-kb uses these patterns for one file and one citation. A person can search the sample on their own machine first, then hand the same question to a second peer and inspect its original. [Delta quick start](https://delta.dev/docs/getting-started/quick-start) · [Delta’s agent guide](https://delta.dev/docs/start.md) · [peer-kb quick start](../site/start.md)
+
+A related feature to try later is a handoff from an agent chat. The author would select a few messages, preview the note and include citations to the vault files behind a decision. Today a peer can already save a cited note or import a selected MsgVault conversation. [Handoff example](../showcase.html) · [MsgVault integration](#msgvault-and-selected-conversation-history)
+
 ## How Keet keeps a room available
 
 Keet is a peer-to-peer communications application for messages, media and calls. An invitation admits someone to a room, while linking a device adds another endpoint for the same person. A device can catch up on retained room state when other authorized peers, or suitable encrypted replicas, are available. Attachments have their own availability. A message naming a file can arrive before a device has a complete copy of the file. [Keet overview](https://support.keet.io/) · [Keet support and release notes](https://support.keet.io/release-notes/autobee-deep-dive/)

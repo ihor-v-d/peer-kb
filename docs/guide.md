@@ -1,7 +1,52 @@
-# Set up peer-kb
+# Use peer-kb
 
-[Open the setup prompt](../site/guide.html). Paste it into Claude Code or Codex.
+If you already have the repository open in Claude Code or Codex, paste this message.
 
-Install peer-kb and its skill for this agent. Help me create or join my first vault.
+```text
+Read site/start.md in this checkout. Install peer-kb and its skill for this agent.
+Help me create or join a vault and verify my first citation.
+```
 
-Already set up? In Codex, send `$peer-kb List the files in my vault.` In Claude Code, send `/peer-kb List the files in my vault.` [See all skills and when to use them](../site/how-it-works.html#agent).
+Starting without a checkout? The setup page has a message you can copy and terminal install commands. [Open setup](../site/guide.html) · [Read the agent instructions](../site/start.md)
+
+## Browse, share and import
+
+Run `peer-kb`. Use the arrow keys to browse files, **Enter** to preview one, or `/` to see commands. A workspace admin can use `/share` to issue a private invitation. After the guest joins, any current vault member can approve their member code in `/share`. The new member can then approve others for that vault.
+
+Use `/add` for a file or folder. The preview shows relative paths and skips hidden entries, symbolic links, `node_modules`, unsupported files and files over 100 MiB. A vault starts at 1 GiB. If the import needs more room, **S** shows the proposed limit and **R** confirms it. Importing the same folder again reuses unchanged documents on that profile.
+
+Use `/import msgvault` in the peer-kb terminal to review one local conversation and save it as Markdown. Later edits or deletions in the archive do not retract copies that peers have received. [MsgVault source guide](https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/sources.md)
+
+## Search and verify a source
+
+In Codex, send `$peer-kb List the files in my vault.` In Claude Code, send `/peer-kb List the files in my vault.` A citation includes the filename, source ID, chunk ID and page when available. [More skill examples](../site/how-it-works.html#agent)
+
+```sh
+peer-kb files --json
+peer-kb search 'Which time zone does the incident guide use?' --wait 15 --json
+peer-kb read SOURCE_ID --output ./original.md
+```
+
+Replace `SOURCE_ID` with the source ID from the search result.
+
+QVAC Core extracts passages from Markdown, text PDFs and supported Office files. An accepted file without extractable text can still be opened as an original. Initial semantic search may download a roughly 278 MB embedding model. Run `peer-kb model fetch` to prepare it in advance. Once the model and passages are local, search works offline. Opening an uncached original needs a reachable peer with the missing bytes. [What syncs when you add a file](images/file-sync.svg)
+
+## Scripts and unattended writes
+
+Use `peer-kb serve` to keep a peer running between commands. An open peer-kb terminal also serves the vault. To let agents add files to a chosen vault, run `peer-kb allow-add --vault <id>`. Revoke that local permission with `peer-kb allow-add --vault <id> --off`.
+
+Preview a folder with `peer-kb add ./notes --preview --json`. Use its review token when saving. An agent must confirm a proposed capacity increase with you before passing `--grow-to`. For a single file, retries with the same filename, bytes and `--request-id` reuse the original receipt on that profile.
+
+The CLI reads imports and writes exports with the calling process’s filesystem permissions. A process with read access to the profile can use local IPC to add to a vault where unattended writes are enabled. A process with write access to the profile can change that setting.
+
+## Profiles and Workbench
+
+The default profile is `~/.peer-kb`. Choose a different one with `--profile <directory>` or `PEER_KB_HOME`. Existing `~/.peek-kb` profiles can be reopened in place. If both directories exist, select one explicitly. Restart open terminals and `serve` processes after upgrading.
+
+Existing QVAC Workbench projects appear as vaults. To pair another device with your own Workbench identity, run `peer-kb pair --profile <fresh-directory>` and enter the device invitation at its private prompt. [Workbench compatibility and offline checks](verification.md)
+
+## Build and release
+
+From a checkout, run `npm ci`, `npm test` and `npm run test:peers`. `npm pack` builds the CLI and site and produces the installable tarball. For a standalone site, run `node site/build.mjs --public-dir <output>`. Pushes to `main` publish it to GitHub Pages.
+
+A GitHub release tagged `v<package version>` tests and attaches the package. Publishing that archive to npm also requires package ownership, a configured trusted publisher and the repository variable `PUBLISH_TO_NPM=true`. Downloaded model weights retain their own license terms. [Release workflow](https://github.com/ihor-v-d/peer-kb/blob/main/.github/workflows/release.yml)
