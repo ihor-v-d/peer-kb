@@ -12,7 +12,10 @@ const windows = process.platform === 'win32'
 const repo = fileURLToPath(new URL('..', import.meta.url))
 
 // An installed copy that claims to be older replaces itself with the published release while it syncs.
-test('a running sync updates itself from the latest release', { timeout: 420000 }, async (t) => {
+test('a running sync updates itself from the latest release', { timeout: 900000 }, async (t) => {
+  // Unpacking the native engine takes minutes on Windows. The marks show a stall apart from a slow disk.
+  const began = Date.now()
+  const mark = (step) => console.error(Math.round((Date.now() - began) / 1000) + 's · ' + step)
   const latest = await latestVersion()
   assert.ok(latest, 'a published release with its package')
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'peer-kb-update-')))
@@ -32,6 +35,7 @@ test('a running sync updates itself from the latest release', { timeout: 420000 
   const home = path.join(prefix, windows ? '' : 'lib', 'node_modules', 'peer-kb')
   const version = async () => JSON.parse(await fs.readFile(path.join(home, 'package.json'), 'utf8')).version
   assert.equal(await version(), '0.0.1')
+  mark('older copy installed')
   const cli = path.join(home, 'bin', 'peer-kb.js')
   execFileSync(process.execPath, [cli, '--profile', profile, 'create', 'Update', '--json'], { env })
 
@@ -53,10 +57,13 @@ test('a running sync updates itself from the latest release', { timeout: 420000 
   job.stdout.setEncoding('utf8').on('data', (data) => {
     const lines = (rest + data).split('\n')
     rest = lines.pop()
-    events.push(...lines.map((line) => JSON.parse(line)))
+    for (const line of lines) {
+      events.push(JSON.parse(line))
+      mark(line)
+    }
   })
   const until = async (match, label, from = 0) => {
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < 2700; i++) {
       const at = events.findIndex((e, index) => index >= from && match(e))
       if (at >= 0) return at + 1
       await new Promise((resolve) => setTimeout(resolve, 200))
