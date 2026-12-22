@@ -27,7 +27,8 @@ test(
     await fs.writeFile(file, 'Only the invoking process opens this document.\n'.repeat(2400))
     const repo = path.dirname(path.dirname(cli))
     const flags = [
-      '--experimental-permission',
+      // Node 24 dropped the experimental spelling.
+      process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission',
       ...[repo, root, docs, exports].map((p) => '--allow-fs-read=' + p),
       '--allow-fs-write=' + exports
     ]
