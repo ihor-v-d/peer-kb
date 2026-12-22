@@ -7,7 +7,7 @@ description: Search, cite and add to knowledge shared with other people through 
 
 Run `peer-kb vaults --json` first. A vault with a `folder` keeps that folder in step for everyone in the vault. If you are working inside one of these folders, use its vault. Each vault can belong to different people, so if several match, ask which one.
 
-- **Recall.** Before answering from memory about shared work, run `peer-kb search "<question>" --vault <id> --json` and open the best sources as files in the folder. Name the file you used. Search by meaning works across languages. For an exact name or phrase, also search the folder's text.
+- **Recall.** Before answering from memory about shared work, run `peer-kb search "<question>" --vault <id> --json` and open the best sources as files in the folder. Cite the file's path in the folder and leave out source and chunk IDs. Search by meaning works across languages. For an exact name or phrase, also search the folder's text.
 - **Remember.** When the user asks to remember, save or share something, write a file in the folder. Use `memory/<topic>.md` for facts and decisions, with the date and who decided. Look for an existing note on the topic and update it instead of adding a second one. Follow the folder's own README if it has one.
 - **Share only what was asked for.** Everything in the folder reaches every member's computer. Never put passwords, keys or files from elsewhere in it unless the user names them. Deleting or editing a file does so for everyone, so confirm before removing or rewriting someone else's work.
 - `peer-kb sync` must be running for changes to travel. If a new file is missing from `peer-kb files --vault <id> --json` after a minute, tell the user to start it. A file named `… (conflict …)` holds the other version of a double edit. Offer to merge the two.
@@ -16,7 +16,7 @@ Run `peer-kb vaults --json` first. A vault with a `folder` keeps that folder in 
 
 ## Vaults
 
-Use the installed `peer-kb` executable and the same profile for the whole task. If the user or setup supplies a profile path, pass `--profile <directory>` explicitly on every call.
+Use the installed `peer-kb` executable and the same profile for the whole task. If Windows PowerShell refuses to run it, call `peer-kb.cmd`. If the user or setup supplies a profile path, pass `--profile <directory>` explicitly on every call.
 
 1. Run `peer-kb vaults --json`. Use the selected vault or the one the user named. If a name matches several vaults, ask which to use. If setup is requested and no vault is selected, offer **create** or **join**. Create only the name chosen by the user with `peer-kb create "<name>" --json`. To join, have the user enter the private invitation from a workspace administrator in their own `peer-kb` terminal. Once they join the workspace, any current member of the vault can approve their member code. Resume an existing vault with `peer-kb use <vault-id> --json`.
 2. Run `peer-kb search "<question>" --vault <id> --json`. Check `hits`, `pending`, and `failed`. If files are settling, retry once with `--wait 15`. Use `peer-kb files --vault <id> --json` to browse the available documents.
