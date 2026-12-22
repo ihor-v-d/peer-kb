@@ -78,9 +78,8 @@ export async function chooseFolder(input: string) {
     throw new Failure('FOLDER_MISSING', 'Create ' + path.dirname(input) + ' first.')
   })
   const file = path.join(parent, path.basename(path.resolve(input)))
-  await fs.mkdir(file).catch((e) => {
-    if (e.code !== 'EEXIST') throw e
-  })
+  // Windows answers EPERM, not EEXIST, when asked to create an existing drive root.
+  if (!(await stat(file))) await fs.mkdir(file)
   const folder = await fs.realpath(file)
   if (!(await fs.stat(folder)).isDirectory()) throw new Failure('INVALID_FOLDER', 'Choose a folder.')
   const home = await fs.realpath(os.homedir())
