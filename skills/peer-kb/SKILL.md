@@ -1,7 +1,20 @@
 ---
 name: peer-kb
-description: Search a peer-synced vault, cite or verify its sources, and save a document when the user asks. Use the local peer-kb CLI for shared knowledge, including message history previously imported from MsgVault.
+description: Search, cite and add to knowledge shared with other people through a peer-synced vault or folder. Use when the user asks what we know, decided or wrote about something, asks to remember, save or share a note, or mentions the shared folder, vault or knowledge base. Also covers message history imported from MsgVault.
 ---
+
+## Shared folders
+
+Run `peer-kb vaults --json` first. A vault with a `folder` keeps that folder in step for everyone in the vault. If you are working inside one of these folders, use its vault. Each vault can belong to different people, so if several match, ask which one.
+
+- **Recall.** Before answering from memory about shared work, run `peer-kb search "<question>" --vault <id> --json` and open the best sources as files in the folder. Name the file you used. Search by meaning works across languages. For an exact name or phrase, also search the folder's text.
+- **Remember.** When the user asks to remember, save or share something, write a file in the folder. Use `memory/<topic>.md` for facts and decisions, with the date and who decided. Look for an existing note on the topic and update it instead of adding a second one. Follow the folder's own README if it has one.
+- **Share only what was asked for.** Everything in the folder reaches every member's computer. Never put passwords, keys or files from elsewhere in it unless the user names them. Deleting or editing a file does so for everyone, so confirm before removing or rewriting someone else's work.
+- `peer-kb sync` must be running for changes to travel. If a new file is missing from `peer-kb files --vault <id> --json` after a minute, tell the user to start it. A file named `… (conflict …)` holds the other version of a double edit. Offer to merge the two.
+
+`peer-kb add` is switched off for these vaults. The steps below cover vaults without a folder, and reading sources in any vault.
+
+## Vaults
 
 Use the installed `peer-kb` executable and the same profile for the whole task. If the user or setup supplies a profile path, pass `--profile <directory>` explicitly on every call.
 

@@ -17,6 +17,25 @@ Use `/add` for a file or folder. The preview shows relative paths and skips hidd
 
 Use `/import msgvault` in the peer-kb terminal to review one local conversation and save it as Markdown. Later edits or deletions in the archive do not retract copies that peers have received. [MsgVault source guide](https://github.com/kenn-io/msgvault/blob/v0.26.0/docs/guides/sources.md)
 
+## Keep a folder in sync
+
+`peer-kb sync` keeps one ordinary folder in step with one vault. New files, edits and deletions travel both ways, and each file stays searchable in its latest version.
+
+```sh
+peer-kb create "Team notes"
+peer-kb sync ./team-notes
+```
+
+A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows their member code and waits until a vault member approves it. Leave the window open. Files move while both people have sync running. After the first time, `peer-kb sync` without a folder continues every folder on this profile.
+
+- **Only that folder is shared.** The vault refuses `add` for files from anywhere else. Links, hidden files, `node_modules` and unfinished downloads stay local.
+- **Separate people, separate vaults.** Create another vault and pass `--vault <id>` with another folder. Folders cannot overlap, and members of one vault cannot see the other.
+- **Any file up to 100 MiB.** Images, archives and other files without text are shared but do not appear in search.
+- **Nothing is silently lost.** If two people edit a file before seeing each other's version, both versions stay, one as `name (conflict 1a2b3c).md`. A replaced or remotely deleted file moves to `.peer-kb/trash` inside the folder for 30 days.
+- **Emptied folders are held.** If most files disappear at once, sync leaves the vault alone and says so. Run `peer-kb sync --allow-deletes` to remove them for everyone. To get them back, run `peer-kb sync --off`, then `peer-kb sync <folder>`.
+
+`--grow` lets a full vault raise its limit, which starts at 1 GiB. `peer-kb sync --off --vault <id>` stops sharing changes and keeps the files. Choose a folder outside iCloud Drive, OneDrive and Dropbox, because two sync tools on one folder undo each other's work.
+
 ## Search and verify a source
 
 In Codex, send `$peer-kb List the files in my vault.` In Claude Code, send `/peer-kb List the files in my vault.` A citation includes the filename, source ID, chunk ID and page when available. [More skill examples](../site/how-it-works.html#agent)
@@ -33,7 +52,7 @@ QVAC Core extracts passages from Markdown, text PDFs and supported Office files.
 
 ## Scripts and unattended writes
 
-Use `peer-kb serve` to keep a peer running between commands. An open peer-kb terminal also serves the vault. To let agents add files to a chosen vault, run `peer-kb allow-add --vault <id>`. Revoke that local permission with `peer-kb allow-add --vault <id> --off`.
+Use `peer-kb serve` to keep a peer running between commands. `peer-kb sync` does this too. An open peer-kb terminal also serves the vault. To let agents add files to a chosen vault, run `peer-kb allow-add --vault <id>`. Revoke that local permission with `peer-kb allow-add --vault <id> --off`.
 
 Preview a folder with `peer-kb add ./notes --preview --json`. Use its review token when saving. An agent must confirm a proposed capacity increase with you before passing `--grow-to`. For a single file, retries with the same filename, bytes and `--request-id` reuse the original receipt on that profile.
 

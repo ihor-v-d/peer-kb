@@ -33,6 +33,16 @@ Run the skill command for your agent, then launch `peer-kb` in your terminal. Ch
 | Claude Code | `peer-kb setup --agent claude` | `/peer-kb List the files in my vault.` |
 | Codex | `peer-kb setup --agent codex` | `$peer-kb List the files in my vault.` |
 
+## Sync a folder
+
+Pair a vault with a folder and work with ordinary files. New files, edits and deletions reach everyone in the vault, and agents can search the latest version.
+
+```sh
+peer-kb sync ./team-notes
+```
+
+Only that folder is shared. Use another vault and folder for other people. [How folder sync handles conflicts and deletions](docs/guide.md#keep-a-folder-in-sync)
+
 ## How the Holepunch peer network works
 
 Hyperswarm finds peers on the same discovery topic through HyperDHT. When their networks allow it, the peers connect directly over a Noise-encrypted channel. Corestore replicates signed Hypercore logs over that connection.

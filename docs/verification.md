@@ -10,6 +10,12 @@ python3 test/labelled-retrieval.py ./documents ./questions.csv
 
 The CSV needs four columns: `file`, `question`, `answer in the file?` and `source quote`. Keep it outside the documents folder. Mark answerable rows with `yes`. The runner creates a temporary vault, raises its capacity if the selected files need more space, searches the indexed documents and reports how often the expected source ranks first or in the top five. It also checks whether a top-five passage contains the reference quotation.
 
+## Folder sync, 22 December 2026
+
+On macOS arm64 with Node.js 22.23.5, two separate profiles joined over stock discovery and kept one folder each in step. A guest started `peer-kb sync` before approval, received the grant and downloaded the existing files. An edit and a new Russian note travelled back, both peers found the current passages, and a replaced passage no longer appeared in search. A deletion reached the other folder. A second vault with its own folder stayed invisible to the guest.
+
+The Node suite drives the sync engine with an in-memory vault. It covers unseen double edits, an edit against a deletion, lost records, an upload interrupted before it was recorded, a file changed while uploading, a missing or emptied folder, and hostile names from a peer. A randomized test runs three peers through edits, deletions and disconnections and checks that they converge and that no text is lost. A single-peer test runs the same command against real Core. Both run in the CI workflow. The two-peer network test runs with `npm run test:peers`.
+
 ## Folder import, 4 December 2026
 
 On macOS arm64, the installed **peer-kb 0.1.1** imported a folder containing Markdown, two PDFs, a Word document in a subfolder and a ZIP. After the process closed, fresh searches found the expected text in the Markdown, the text PDF (page 1) and the Word document. Each result had its original relative path, source ID and chunk ID. Core reported “no extractable text” for the blank PDF. The original was still available. The preview identified the ZIP as unsupported.
