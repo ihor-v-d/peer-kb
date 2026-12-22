@@ -1,6 +1,6 @@
 {
   "name": "peer-kb",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A peer-synced vault for your terminal, Claude Code and Codex.",
   "type": "module",
   "license": "Apache-2.0",
@@ -31,7 +31,7 @@
     "prepack": "npm run build && npm run build:site",
     "build:site": "node site/build.mjs",
     "postinstall": "npm ci --prefix native --global=false --workspaces=false --omit=dev --no-audit --no-fund",
-    "test:peers": "npm run build && node --test test/peers.e2e.mjs test/sync.e2e.mjs"
+    "test:peers": "npm run build && node --test test/peers.e2e.mjs test/sync.e2e.mjs test/update.e2e.mjs"
   },
   "dependencies": {
     "fs-native-lock": "1.2.0"

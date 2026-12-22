@@ -6,12 +6,15 @@ import { fileURLToPath } from 'node:url'
 import { parse, help, Failure } from './args.js'
 import { execute } from './connection.js'
 import { invitation } from './invite.js'
+import type { SyncEvent } from './sync.js'
 
 async function install(target: string, preserveCustom = false) {
   const agentRoot =
     target === 'codex'
       ? process.env.CODEX_HOME || path.join(os.homedir(), '.codex')
-      : process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+      : target === 'cherry'
+        ? path.join(os.homedir(), '.agents') // Cherry Studio's System search reads this shared location.
+        : process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
   const dir = path.join(agentRoot, 'skills', 'peer-kb')
   await fs.mkdir(dir, { recursive: true, mode: 0o700 })
   const file = path.join(dir, 'SKILL.md')
@@ -104,20 +107,42 @@ try {
       const { browser } = await import('./tui.js')
       process.stdout.write('Opening peer-kb…\n')
       await execute(root, req, false, (dispatch, signal) => browser(root, dispatch, signal))
+    } else if (req.command === 'update') {
+      const { update } = await import('./update.js')
+      result = await update((detail) => process.stderr.write(detail + '\n'))
     } else if (req.command === 'sync') {
       const { chooseFolder, forget, runSync } = await import('./sync.js')
-      if (req.off) {
+      const print = (event: SyncEvent) => {
+        const { vault, event: kind, name, detail } = event
+        const line = [new Date().toLocaleTimeString(), vault, kind, name, detail].filter(Boolean).join(' · ')
+        process.stdout.write((json ? JSON.stringify(event) : line) + '\n')
+      }
+      if (process.send) {
+        // The updater asks this process to close cleanly. It also must not outlive the updater.
+        // Ctrl-C reaches both processes, so a second request must not cut the first shutdown short.
+        let closing = false
+        process.once('SIGINT', () => {
+          closing = true
+          if (!process.listenerCount('SIGINT')) process.exit(0)
+        })
+        const stop = () => closing || process.emit('SIGINT')
+        process.on('message', (message) => message === 'stop' && stop()).once('disconnect', stop)
+        process.channel?.unref()
+      }
+      if (req.autoUpdate) {
+        const { autoUpdate } = await import('./update.js')
+        const rest = process.argv.slice(2).filter((arg) => arg !== '--auto-update')
+        process.exitCode = await autoUpdate(rest, (detail, problem) =>
+          print({ vault: 'peer-kb', event: problem ? 'problem' : 'update', detail })
+        )
+      } else if (req.off) {
         const off = (await execute(root, { ...req, command: 'folder' }, json)) as { vaultId: string }
         await forget(root, off.vaultId)
         result = off
       } else {
         if (req.folder) req.folder = await chooseFolder(req.folder)
         await execute(root, req, json, (dispatch, signal) =>
-          runSync(root, req, dispatch, signal, (event) => {
-            const { vault, event: kind, name, detail } = event
-            const line = [new Date().toLocaleTimeString(), vault, kind, name, detail].filter(Boolean).join(' · ')
-            process.stdout.write((json ? JSON.stringify(event) : line) + '\n')
-          })
+          runSync(root, req, dispatch, signal, print)
         )
       }
     } else result = await execute(root, req, json)

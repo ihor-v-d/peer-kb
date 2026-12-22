@@ -68,9 +68,11 @@ test('agent skill installation preserves user edits and supports both clients', 
   const env = {
     ...process.env,
     CODEX_HOME: path.join(dir, 'codex'),
-    CLAUDE_CONFIG_DIR: path.join(dir, 'claude')
+    CLAUDE_CONFIG_DIR: path.join(dir, 'claude'),
+    HOME: dir,
+    USERPROFILE: dir
   }
-  for (const name of ['codex', 'claude']) {
+  for (const name of ['codex', 'claude', 'cherry']) {
     const args = [cli, 'skill', 'install', name, '--json']
     const result = await runFile(process.execPath, args, { env })
     const dest = JSON.parse(result.stdout).path

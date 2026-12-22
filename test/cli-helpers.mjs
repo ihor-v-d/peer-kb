@@ -91,8 +91,8 @@ export async function syncer(profile, folder, ...args) {
   const sync = {
     events,
     until,
-    async stop() {
-      if (!exited) job.kill(windows ? 'SIGKILL' : 'SIGINT')
+    async stop(signal = windows ? 'SIGKILL' : 'SIGINT') {
+      if (!exited) job.kill(signal)
       await ended
     }
   }

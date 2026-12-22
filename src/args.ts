@@ -39,11 +39,12 @@ export type Request = {
   fileId?: string
   grow?: boolean
   allowDeletes?: boolean
+  autoUpdate?: boolean
 }
 export const help = `peer-kb · A shared vault for your terminal and agents
 
   peer-kb                         Open the terminal vault browser
-  setup --agent codex|claude       Install the skill and check your vaults
+  setup --agent codex|claude|cherry  Install the skill and check your vaults
   create <name> | join             Create a vault or paste a private invite on stdin
   vaults | use <vault-id>          List or switch vaults
   files | search <query>           Browse files or find passages with citations
@@ -53,6 +54,7 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   allow-add [--off]                Allow or disable agent imports in this vault
   share | approve <member-code>    Invite a peer or approve their access
   status | serve                  Check sync or keep this peer online
+  update                          Install the latest release
   pair                            Pair your own Workbench device with a fresh profile
   model status | model fetch      Inspect or download the local search model
 
@@ -97,6 +99,7 @@ export function parse(argv: string[]) {
       device: { type: 'boolean' },
       grow: { type: 'boolean' },
       'allow-deletes': { type: 'boolean' },
+      'auto-update': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }
@@ -129,7 +132,8 @@ export function parse(argv: string[]) {
     'allow-add': ['workspace', 'project', 'vault', 'off'],
     status: ['project', 'workspace', 'vault'],
     serve: [],
-    sync: ['vault', 'off', 'grow', 'allow-deletes'],
+    sync: ['vault', 'off', 'grow', 'allow-deletes', 'auto-update'],
+    update: [],
     'model fetch': [],
     'model status': [],
     'skill install': [],
@@ -209,18 +213,19 @@ export function parse(argv: string[]) {
     req.off = !!v.off
     req.grow = !!v.grow
     req.allowDeletes = !!v['allow-deletes']
+    req.autoUpdate = !!v['auto-update'] && !v.off
   }
   if (command === 'invite') req.device = !!v.device
   if (command === 'allow-add') req.off = !!v.off
   if (command === 'skill install' || command === 'setup') {
     const target = command === 'setup' ? v.agent : p[0]
-    if (!target || !['claude', 'codex'].includes(target))
-      throw new Failure('USAGE', 'Choose codex or claude.')
+    if (!target || !['claude', 'codex', 'cherry'].includes(target))
+      throw new Failure('USAGE', 'Choose codex, claude or cherry.')
     req.target = target
   }
   return {
     req,
     json: !!v.json,
-    root: ['help', 'version', 'skill install'].includes(command) ? '' : profileRoot(v.profile)
+    root: ['help', 'version', 'skill install', 'update'].includes(command) ? '' : profileRoot(v.profile)
   }
 }

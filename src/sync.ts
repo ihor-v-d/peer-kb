@@ -9,7 +9,7 @@ type Send = (req: Request) => Promise<unknown>
 type Report = (event: SyncEvent) => void
 export type SyncEvent = {
   vault: string
-  event: 'waiting' | 'linked' | 'sent' | 'received' | 'removed' | 'conflict' | 'problem' | 'ready'
+  event: 'waiting' | 'linked' | 'sent' | 'received' | 'removed' | 'conflict' | 'problem' | 'ready' | 'update'
   name?: string
   detail?: string
 }
