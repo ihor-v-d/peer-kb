@@ -29,6 +29,8 @@ test(
     const flags = [
       // Node 24 dropped the experimental spelling.
       process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission',
+      // Node 25 added network access to the same permission model.
+      ...(Number(process.versions.node.split('.')[0]) >= 25 ? ['--allow-net'] : []),
       ...[repo, root, docs, exports].map((p) => '--allow-fs-read=' + p),
       '--allow-fs-write=' + exports
     ]
