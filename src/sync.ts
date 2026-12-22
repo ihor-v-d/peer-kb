@@ -3,7 +3,7 @@ import { createReadStream, promises as fs, watch, type Stats } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { Failure, type Request } from './args.js'
+import { Failure, inside, type Request } from './args.js'
 
 type Send = (req: Request) => Promise<unknown>
 type Report = (event: SyncEvent) => void
@@ -83,9 +83,7 @@ export async function chooseFolder(input: string) {
   if (!(await stat(file))) await fs.mkdir(file)
   const folder = await fs.realpath(file)
   if (!(await fs.stat(folder)).isDirectory()) throw new Failure('INVALID_FOLDER', 'Choose a folder.')
-  const home = await fs.realpath(os.homedir())
-  const relative = path.relative(folder, home)
-  if (relative === '' || (relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative)))
+  if (inside(folder, await fs.realpath(os.homedir())))
     throw new Failure('INVALID_FOLDER', 'Choose a folder of its own. This one contains your home directory.')
   return folder
 }
@@ -460,18 +458,28 @@ async function link(req: Request, send: Send, signal: AbortSignal, report: Repor
   let shown: string | null = null
   let unnamed = 0
   while (!signal.aborted) {
-    const { vaults, selected, pending } = (await send({ command: 'vaults', limit: 5 })) as {
-      vaults: { vaultId: string; name: string }[]
-      selected: string | null
+    const { vaults, pending } = (await send({ command: 'vaults', limit: 5 })) as {
+      vaults: { vaultId: string; name: string; folder: string | null }[]
       pending: Pending[]
     }
+    project ??= vaults.find((v) => v.folder === req.folder)?.vaultId
     if (!project && pending.length > 1)
       throw new Failure('CHOOSE_VAULT', 'Several vaults await approval. Choose one with --vault <id>.')
     // A vault the user just joined comes before one that was already open.
     project ??= pending[0]?.vaultId
+    if (!project && vaults.length) {
+      // Sharing a folder with the wrong people cannot be taken back, so never guess between vaults.
+      const free = vaults.filter((v) => !v.folder)
+      if (free.length !== 1 && vaults.length > 1)
+        throw new Failure(
+          'CHOOSE_VAULT',
+          'Choose who gets this folder with --vault <id>: ' + vaults.map((v) => v.name + ' ' + v.vaultId).join(', ')
+        )
+      project = (free[0] ?? vaults[0]).vaultId
+    }
     const wait = pending.find((p) => p.vaultId === project)
     // Access can arrive a moment before the vault's name does.
-    const nameless = vaults.some((v) => v.vaultId === (project ?? selected) && !v.name)
+    const nameless = vaults.some((v) => v.vaultId === project && !v.name)
     if (!wait && (!nameless || ++unnamed > 5)) {
       const linked = (await send({ command: 'folder', project, folder: req.folder, limit: 5 })) as { name: string }
       report({ vault: linked.name || path.basename(req.folder!), event: 'linked', detail: req.folder + ' is shared with everyone in this vault' })

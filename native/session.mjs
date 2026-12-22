@@ -54,9 +54,30 @@ export function session(host, root, existed) {
     const base = await engine.listKnowledgeBase({ meshId: id })
     return { ...p, entries: liveEntries(base.entries), usedBytes: base.usedBytes, capBytes: base.capBytes }
   }
+  // The directory a command runs in decides its vault. A shared default could mix up vaults of different people.
+  async function resolveVault({ from, project, workspace }) {
+    const dirs = JSON.parse(from)
+    const shared = Object.entries(state.folders || {})
+    let near = []
+    for (const dir of dirs) {
+      near = shared.filter(([, folder]) => within(folder, dir) || within(dir, folder)).map(([id]) => id)
+      if (near.length) break
+    }
+    const rows = await projects(near.length ? undefined : workspace)
+    const list = (ids) =>
+      ids.map((id) => (rows.find((p) => p.projectId === id)?.name || 'Unavailable vault') + ' ' + id).join(', ')
+    if (project) {
+      if (!near.length || near.includes(project)) return project
+      throw new Fail('WRONG_VAULT', 'Refused. This directory belongs to ' + list(near) + ', not to the vault you named.')
+    }
+    const choices = near.length ? near : rows.map((p) => p.projectId)
+    if (choices.length > 1)
+      throw new Fail('CHOOSE_VAULT', 'Choose one of your vaults with --vault <id>: ' + list(choices))
+    return choices[0]
+  }
   async function resolveWorkspace(args) {
     const available = await workspaces()
-    const id = args.workspace || state.workspaceId || (available.length === 1 && available[0].meshId)
+    const id = args.workspace || (available.length === 1 && available[0].meshId)
     if (!id || !available.some((w) => w.meshId === id))
       throw new Fail('NO_WORKSPACE', 'Choose a joined workspace with --workspace <id>.')
     return id
@@ -113,6 +134,13 @@ export function session(host, root, existed) {
     }
   }
   return async function run(args) {
+    if (args.from) {
+      const report = ['vaults', 'status'].includes(args.command)
+      const project = await resolveVault(args).catch((e) => {
+        if (!report || e.code !== 'CHOOSE_VAULT') throw e
+      })
+      args = { ...args, project }
+    }
     const ctx = () => context(args)
     switch (args.command) {
       case 'create':
@@ -172,7 +200,7 @@ export function session(host, root, existed) {
         return simple ? { vaultId: result.projectId, name: result.name } : result
       }
       case 'vaults':
-        return vaults()
+        return { ...(await vaults()), ...(args.from && { here: args.project ?? null }) }
       case 'projects':
         return {
           projects: await projects(args.workspace),
@@ -343,7 +371,7 @@ export function session(host, root, existed) {
           selected: state.projectId || null,
           embeddingModel: MODEL
         }
-        if (!args.project && !state.projectId) return summary
+        if (!args.project && (args.from || !state.projectId)) return summary
         const { projectId, entries } = await ctx()
         const sync = await first(engine.syncStatusWatch({ meshId: projectId }))
         return {

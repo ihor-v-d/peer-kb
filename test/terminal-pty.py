@@ -98,8 +98,11 @@ def exercise(directory):
         return subprocess.Popen(['node', CLI, '--profile', profile], env=environment,
                                 stdin=slave, stdout=slave, stderr=slave)
 
+    def opened():
+        return json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'vaults', '--json']))['selected']
+
     def files():
-        return json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--json']))
+        return json.loads(subprocess.check_output(['node', CLI, '--profile', profile, 'files', '--vault', opened(), '--json']))
 
     child = launch()
     see = screen_reader(master)
@@ -290,7 +293,7 @@ def exercise(directory):
         assert not staged.parent.exists() and saved['capBytes'] == 2 ** 20 and len(saved['documents']) == 4
         imported = next(d for d in saved['documents'] if d['name'] == staged.name)
         target = Path(directory) / 'exported-history.md'
-        subprocess.run(['node', CLI, '--profile', profile, 'read', imported['sourceId'], '--output', target],
+        subprocess.run(['node', CLI, '--profile', profile, 'read', imported['sourceId'], '--vault', opened(), '--output', target],
                        check=True, stdout=subprocess.DEVNULL)
         assert original.encode() in reviewed and target.read_bytes() == reviewed
         quit_browser()

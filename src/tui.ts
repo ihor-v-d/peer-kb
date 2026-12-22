@@ -10,7 +10,7 @@ import { Terminal, Navigation, type Row } from './terminal.js'
 
 type Vault = { vaultId: string; name: string }
 type Pending = { vaultId: string; state: string; memberCode?: string }
-type Vaults = { vaults: Vault[]; selected: string | null; pending: Pending[] }
+type Vaults = { vaults: Vault[]; selected: string | null; here?: string | null; pending: Pending[] }
 type Doc = {
   sourceId: string
   name: string
@@ -99,7 +99,12 @@ async function copy(text: string) {
   return false
 }
 
-export async function browser(root: string, dispatch: (req: Request) => Promise<unknown>, signal?: AbortSignal) {
+export async function browser(
+  root: string,
+  dispatch: (req: Request) => Promise<unknown>,
+  signal?: AbortSignal,
+  from?: string
+) {
   const ui = new Terminal(signal)
   const request = <T>(req: Request) => dispatch(req) as Promise<T>
   const cmd = <T>(...args: string[]) => request<T>(parse(['--profile', root, '--json', ...args]).req)
@@ -234,9 +239,15 @@ export async function browser(root: string, dispatch: (req: Request) => Promise<
     await saveSnapshot(item, (file) => addSelection(vault, file, item))
   }
   let palette = false
+  let located = !from
   try {
     for (;;) {
       try {
+        if (!located) {
+          located = true
+          const { here, selected, pending } = await request<Vaults>({ command: 'vaults', from, limit: 5 })
+          if (here && here !== selected && !pending.length) await cmd('use', here)
+        }
         const info = await cmd<Vaults>('vaults')
         const current = info.vaults.find((v) => v.vaultId === info.selected)
         ui.context = current?.name || ''

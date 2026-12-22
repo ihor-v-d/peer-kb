@@ -262,7 +262,8 @@ const fields = new Set([
   'folder',
   'sync',
   'saveAs',
-  'fileId'
+  'fileId',
+  'from'
 ])
 
 export async function handleRemote(wire: Wire, root: string, packet: any, dispatch: Dispatch) {

@@ -40,13 +40,14 @@ export type Request = {
   grow?: boolean
   allowDeletes?: boolean
   autoUpdate?: boolean
+  from?: string
 }
 export const help = `peer-kb · A shared vault for your terminal and agents
 
   peer-kb                         Open the terminal vault browser
   setup --agent codex|claude|cherry  Install the skill and check your vaults
   create <name> | join             Create a vault or paste a private invite on stdin
-  vaults | use <vault-id>          List or switch vaults
+  vaults | use <vault-id>          List vaults or choose the one the terminal opens
   files | search <query>           Browse files or find passages with citations
   graph [--output path]            Open a map of your files, connected by meaning
   read <source-id> [--output path] Read text or export an original to a new file
@@ -60,6 +61,8 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   model status | model fetch      Inspect or download the local search model
 
   --vault <id>   --profile <directory>   --json   --wait <seconds>
+  In a shared folder or its project, commands use that folder's vault and refuse others.
+  Elsewhere, --vault is required once you have several vaults.
   --limit <1..25> for search. Use --request-id <id> to retry an add.
   add --preview returns a token for saving that selection with --review <token>.
   If it needs more capacity, confirm with --review <token> --grow-to <proposed bytes>.
@@ -77,6 +80,36 @@ export function profileRoot(explicit?: string) {
     'PROFILE_AMBIGUOUS',
     'Two local profiles exist. Select one with --profile or PEER_KB_HOME.'
   )
+}
+export const inside = (parent: string, child: string) => {
+  const relative = path.relative(parent, child)
+  return relative === '' || (relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative))
+}
+// Where a command runs: its directory, then the Git projects around it. The home directory is nobody's project.
+export function places(cwd = process.cwd(), home = os.homedir()) {
+  // An agent's sandbox can hide these directories. The path itself still identifies a shared folder.
+  const real = (dir: string) => {
+    try {
+      return realpathSync.native(dir)
+    } catch {
+      return path.resolve(dir)
+    }
+  }
+  const project = (dir: string) => {
+    try {
+      return existsSync(path.join(dir, '.git'))
+    } catch {
+      return false
+    }
+  }
+  const start = real(cwd)
+  const limit = real(home)
+  const found: string[] = []
+  for (let dir = start; !inside(dir, limit); dir = path.dirname(dir)) {
+    if (dir === start || project(dir)) found.push(dir)
+    if (dir === path.dirname(dir)) break
+  }
+  return found
 }
 export function parse(argv: string[]) {
   const { values: v, positionals: p } = parseArgs({
@@ -175,7 +208,7 @@ export function parse(argv: string[]) {
     if (!code) throw new Failure('USAGE', 'Paste the complete member code from the guest.')
     if (req.project && req.project !== code[1].toLowerCase())
       throw new Failure('WRONG_VAULT', 'This member code belongs to a different vault.')
-    req.sourceId = code[1].toLowerCase()
+    req.project = req.sourceId = code[1].toLowerCase()
     req.memberId = code[2].toLowerCase()
   }
   if (v.wait !== undefined) req.waitMs = number(v.wait, 0, 600) * 1000

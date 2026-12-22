@@ -169,7 +169,7 @@ test(
     const { vaultId: projectId } = await run(ada, 'create', 'Handbook')
     assert.equal((await run(ada, 'create', 'Handbook')).vaultId, projectId)
     const { workspaceId } = (await run(ada, 'projects')).projects.find((p) => p.projectId === projectId)
-    const { invite } = await run(ada, 'share')
+    const { invite } = await run(ada, 'share', '--vault', projectId)
     const join = runFile(process.execPath, [cli, '--profile', ben, 'join', '--json', '--wait', '40'], {
       timeout: 55000
     })
@@ -185,7 +185,7 @@ test(
     )
     const self = { memberId: code.split(':')[2] }
     await waitFor(
-      async () => (await run(ada, 'members')).members.some((m) => m.memberId === self.memberId),
+      async () => (await run(ada, 'members', '--workspace', workspaceId)).members.some((m) => m.memberId === self.memberId),
       'guest membership'
     )
     await assert.rejects(run(ada, 'approve', code, '--vault', other.vaultId), { code: 'WRONG_VAULT' })
@@ -196,7 +196,7 @@ test(
       [projectId]
     )
     await assert.rejects(run(ben, 'files', '--vault', other.vaultId), { code: 'PROJECT_UNAVAILABLE' })
-    await run(ada, 'allow-add')
+    await run(ada, 'allow-add', '--vault', projectId)
     const fixtures = [
       {
         folder: 'Manuals',
@@ -216,9 +216,9 @@ test(
       const file = path.join(root, relative)
       await fs.mkdir(path.dirname(file), { recursive: true })
       await fs.writeFile(file, text)
-      const preview = await run(ada, 'add', root, '--preview')
+      const preview = await run(ada, 'add', root, '--vault', projectId, '--preview')
       assert.deepEqual(preview.files.map((entry) => entry.name), [folder + '/' + relative])
-      const save = () => run(ada, 'add', root, '--review', preview.review)
+      const save = () => run(ada, 'add', root, '--vault', projectId, '--review', preview.review)
       const batch = await save()
       assert.deepEqual(batch.failed, [])
       assert.equal(batch.documents.length, 1)
@@ -228,7 +228,7 @@ test(
     }
     assert.equal(new Set(sources).size, 2)
     await waitFor(async () => {
-      const { documents } = await run(ada, 'files')
+      const { documents } = await run(ada, 'files', '--vault', projectId)
       return documents.length === 2 && documents.every((doc) => doc.indexing === 'ready')
     }, 'both folder imports to finish indexing')
     await waitFor(async () => {
@@ -245,7 +245,7 @@ test(
       assert.equal(hit.name, folder + '/' + relative)
       assert.equal(hit.excerpt.trim(), text.trim())
       assert.ok(hit.chunkId)
-      const local = await run(ada, 'search', question, '--limit', '1')
+      const local = await run(ada, 'search', question, '--vault', projectId, '--limit', '1')
       assert.equal(local.hits[0].sourceId, id)
       assert.equal(local.hits[0].chunkId, hit.chunkId)
       const output = path.join(dir, 'export-' + i + '.md')
@@ -265,10 +265,10 @@ test(
     )
     const added = await run(ben, 'add', note, '--request-id', 'derived')
     await waitFor(
-      async () => (await run(ada, 'list')).documents.some((d) => d.sourceId === added.sourceId),
+      async () => (await run(ada, 'list', '--vault', projectId)).documents.some((d) => d.sourceId === added.sourceId),
       'derived document'
     )
-    assert.match((await run(ada, 'read', added.sourceId)).text, new RegExp(sourceId))
+    assert.match((await run(ada, 'read', added.sourceId, '--vault', projectId)).text, new RegExp(sourceId))
     await stops[0]()
     const native = createRequire(new URL('../native/package.json', import.meta.url))
     const revoke = native('bare-runtime/spawn')({

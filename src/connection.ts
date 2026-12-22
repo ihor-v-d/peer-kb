@@ -146,7 +146,7 @@ export class Worker {
 }
 
 type Endpoint = { address: string; token: string; protocol?: number }
-const version = 3
+const version = 4
 const upgrade = () =>
   new Failure(
     'PEER_UPGRADE_REQUIRED',

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { parse, help, Failure } from './args.js'
+import { parse, places, help, Failure } from './args.js'
 import { execute } from './connection.js'
 import { invitation } from './invite.js'
 import type { SyncEvent } from './sync.js'
@@ -75,12 +75,19 @@ async function inviteInput() {
   return input.trim()
 }
 
+// These commands act on one vault. The directory they run in decides which one.
+const scoped = new Set([
+  'setup', 'tui', 'vaults', 'files', 'list', 'search', 'read', 'graph', 'add', 'allow-add', 'share', 'approve',
+  'grant', 'status'
+])
+
 let json = process.argv.includes('--json')
 try {
   const args = parse(process.argv.slice(2))
   const { root } = args
   let { req } = args
   json = args.json
+  if (scoped.has(req.command) || req.off) req.from = JSON.stringify(places())
   if (req.command === 'help') process.stdout.write(json ? JSON.stringify({ help }) + '\n' : help)
   else if (req.command === 'version') {
     const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -91,22 +98,29 @@ try {
     if (req.command === 'skill install') result = await install(req.target!)
     else if (req.command === 'setup') {
       const skill = await install(req.target!, true)
-      const info = (await execute(root, { command: 'vaults', limit: 5 }, true)) as {
-        selected: string | null
+      const info = (await execute(root, { command: 'vaults', from: req.from, limit: 5 }, true)) as {
+        here: string | null
+        vaults: unknown[]
         pending: unknown[]
       }
       result = {
         skill,
         profile: root,
         ...info,
-        next: info.selected ? 'ready' : info.pending.length ? 'waiting-for-approval' : 'create-or-join'
+        next: info.here
+          ? 'ready'
+          : info.vaults.length
+            ? 'choose-vault'
+            : info.pending.length
+              ? 'waiting-for-approval'
+              : 'create-or-join'
       }
     } else if (req.command === 'tui') {
       if (!process.stdin.isTTY || !process.stdout.isTTY)
         throw new Failure('TTY_REQUIRED', 'Run peer-kb in an interactive terminal, or use vaults --json.')
       const { browser } = await import('./tui.js')
       process.stdout.write('Opening peer-kb…\n')
-      await execute(root, req, false, (dispatch, signal) => browser(root, dispatch, signal))
+      await execute(root, req, false, (dispatch, signal) => browser(root, dispatch, signal, req.from))
     } else if (req.command === 'update') {
       const { update } = await import('./update.js')
       result = await update((detail) => process.stderr.write(detail + '\n'))
@@ -143,7 +157,10 @@ try {
           print({ vault: 'peer-kb', event: problem ? 'problem' : 'update', detail })
         )
       } else if (req.off) {
-        const off = (await execute(root, { ...req, command: 'folder' }, json)) as { vaultId: string }
+        const { project, from, limit } = req
+        const off = (await execute(root, { command: 'folder', off: true, project, from, limit }, json)) as {
+          vaultId: string
+        }
         await forget(root, off.vaultId)
         result = off
       } else {

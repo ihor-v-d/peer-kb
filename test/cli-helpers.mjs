@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url'
 export const runFile = promisify(execFile)
 export const cli = fileURLToPath(new URL('../bin/peer-kb.js', import.meta.url))
 export const windows = process.platform === 'win32'
-export async function run(profile, ...args) {
+export const run = (profile, ...args) => runIn(undefined, profile, ...args)
+export async function runIn(cwd, profile, ...args) {
   try {
     const { stdout } = await runFile(process.execPath, [cli, '--profile', profile, ...args, '--json'], {
+      cwd,
       timeout: 180000 // The first search or import on a new machine downloads the embedding model.
     })
     return JSON.parse(stdout)

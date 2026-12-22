@@ -87,7 +87,7 @@ async function vectorFor(send: Send, project: string, texts: string[]) {
 }
 
 export async function graph(root: string, req: Request, send: Send, progress: (line: string) => void) {
-  const vault = (await send({ command: 'files', project: req.project, limit: 5 })) as {
+  const vault = (await send({ command: 'files', project: req.project, from: req.from, limit: 5 })) as {
     vaultId: string
     name: string
     documents: Doc[]
