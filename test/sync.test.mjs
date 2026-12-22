@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { FolderSync, chooseFolder, nameProblem, succeeds, successor } from '../dist/sync.js'
+import { FolderSync, chooseFolder, nameProblem, runSync, succeeds, successor } from '../dist/sync.js'
 import { parse } from '../dist/args.js'
 
 const failure = (code) => Object.assign(new Error(code), { code })
@@ -304,7 +304,8 @@ test('random edits, deletions and disconnections converge without losing text', 
       const action = random(10)
       if (action < 4) {
         kept.delete(await peer.read(name).catch(() => ''))
-        const text = 'text ' + ++count + '.'.repeat(random(3))
+        // Windows file times move in coarse steps, so rapid writes there need different lengths.
+        const text = 'text ' + ++count + '.'.repeat(process.platform === 'win32' ? count * 3 : random(3))
         await peer.write(name, text)
         kept.add(text)
       } else if (action === 4) {
@@ -331,6 +332,41 @@ test('random edits, deletions and disconnections converge without losing text', 
     }
     for (const text of kept) assert.ok(found.has(text), 'seed ' + seed + ' lost ' + text)
   }
+})
+
+test('a guest sees the member code, then the vault name, and no false alarm in between', async (t) => {
+  const { peers: [ben] } = await setup(t, 1)
+  const row = { vaultId: 'a'.repeat(64), name: '' }
+  const listings = [
+    { vaults: [], selected: null, pending: [{ vaultId: row.vaultId, memberCode: 'peer-kb:code' }] },
+    { vaults: [row], selected: row.vaultId, pending: [] },
+    { vaults: [{ ...row, name: 'Shared' }], selected: row.vaultId, pending: [] }
+  ]
+  let name = ''
+  const send = async (req) => {
+    if (req.command === 'vaults') return listings.length > 1 ? listings.shift() : ((name = 'Shared'), listings[0])
+    if (req.command === 'folder') return { name }
+    // The name can still be missing on the first pass after a restart.
+    if (req.command === 'folders') return { folders: [{ vaultId: row.vaultId, folder: ben.folder, name }] }
+    return ben.link.send(req)
+  }
+  const stop = new AbortController()
+  const events = []
+  await runSync(ben.root, { folder: ben.folder }, send, stop.signal, (e) => {
+    events.push(e)
+    if (e.event === 'ready') stop.abort()
+  })
+  assert.deepEqual(events.map((e) => e.event), ['waiting', 'linked', 'ready'])
+  assert.match(events[0].detail, /peer-kb:code/)
+  assert.deepEqual(events.slice(1).map((e) => e.vault), ['Shared', 'Shared'])
+  events.length = 0
+  name = ''
+  const again = new AbortController()
+  await runSync(ben.root, {}, send, again.signal, (e) => {
+    events.push(e)
+    again.abort()
+  })
+  assert.deepEqual(events.map((e) => [e.vault, e.event]), [[path.basename(ben.folder), 'ready']])
 })
 
 test('successor IDs identify the version they replace', () => {

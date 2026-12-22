@@ -65,6 +65,7 @@ async function digestOf(file: string) {
   for await (const chunk of createReadStream(file)) digest.update(chunk)
   return digest.digest('hex')
 }
+// Whole milliseconds would hide two quick saves of the same length.
 const same = (a: { bytes: number; modified: number }, b: { bytes: number; modified: number }) =>
   a.bytes === b.bytes && a.modified === b.modified
 const stat = (file: string) =>
@@ -193,7 +194,7 @@ export class FolderSync {
         if (blocked) this.problem(name, blocked)
         if (!found.has(key))
           found.set(key, {
-            name, file, bytes: st.size, modified: Math.trunc(st.mtimeMs), blocked: blocked || undefined
+            name, file, bytes: st.size, modified: st.mtimeMs, blocked: blocked || undefined
           })
       }
     }
@@ -216,7 +217,7 @@ export class FolderSync {
   }
   private async trash(local: Local) {
     const st = await stat(local.file)
-    if (!st?.isFile() || !same(local, { bytes: st.size, modified: Math.trunc(st.mtimeMs) }))
+    if (!st?.isFile() || !same(local, { bytes: st.size, modified: st.mtimeMs }))
       throw new Failure('FILE_CHANGED', local.name + ' changed during sync.')
     const day = new Date().toISOString().slice(0, 10)
     const to = path.join(this.vault.folder, privateDir, 'trash', day, ...local.name.split('/'))
@@ -264,7 +265,7 @@ export class FolderSync {
     const id = parent ? successor(parent) : randomUUID()
     await this.add(local.file, local.name, id)
     const after = await stat(local.file)
-    const unchanged = after && same(local, { bytes: after.size, modified: Math.trunc(after.mtimeMs) })
+    const unchanged = after && same(local, { bytes: after.size, modified: after.mtimeMs })
     // An edit during the upload leaves the sent bytes unknown. The empty digest sends the file again.
     await this.remember(key, {
       name: local.name, id, digest: unchanged ? digest : '', bytes: local.bytes, modified: local.modified
@@ -293,7 +294,7 @@ export class FolderSync {
       await fs.rename(tmp, target)
       const st = await fs.lstat(target)
       await this.remember(key, {
-        name, id: doc.sourceId, digest, bytes: st.size, modified: Math.trunc(st.mtimeMs)
+        name, id: doc.sourceId, digest, bytes: st.size, modified: st.mtimeMs
       })
       this.emit('received', name)
     } finally {
@@ -457,19 +458,26 @@ type Pending = { vaultId: string; memberCode: string | null }
 async function link(req: Request, send: Send, signal: AbortSignal, report: Report) {
   let project = req.project
   let shown: string | null = null
+  let unnamed = 0
   while (!signal.aborted) {
-    const { pending } = (await send({ command: 'vaults', limit: 5 })) as { pending: Pending[] }
+    const { vaults, selected, pending } = (await send({ command: 'vaults', limit: 5 })) as {
+      vaults: { vaultId: string; name: string }[]
+      selected: string | null
+      pending: Pending[]
+    }
     if (!project && pending.length > 1)
       throw new Failure('CHOOSE_VAULT', 'Several vaults await approval. Choose one with --vault <id>.')
     // A vault the user just joined comes before one that was already open.
     project ??= pending[0]?.vaultId
     const wait = pending.find((p) => p.vaultId === project)
-    if (!wait) {
+    // Access can arrive a moment before the vault's name does.
+    const nameless = vaults.some((v) => v.vaultId === (project ?? selected) && !v.name)
+    if (!wait && (!nameless || ++unnamed > 5)) {
       const linked = (await send({ command: 'folder', project, folder: req.folder, limit: 5 })) as { name: string }
-      report({ vault: linked.name, event: 'linked', detail: req.folder + ' is shared with everyone in this vault' })
+      report({ vault: linked.name || path.basename(req.folder!), event: 'linked', detail: req.folder + ' is shared with everyone in this vault' })
       return
     }
-    if (wait.memberCode && wait.memberCode !== shown) {
+    if (wait?.memberCode && wait.memberCode !== shown) {
       shown = wait.memberCode
       report({
         vault: wait.vaultId.slice(0, 10), event: 'waiting',
@@ -524,9 +532,10 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
             entry.watcher?.close()
             running.delete(id)
           }
-        for (const { vaultId, folder, name } of folders) {
+        for (const { vaultId, folder, name: title } of folders) {
           if (signal.aborted) break
-          if (!name) {
+          const name = title || path.basename(folder)
+          if (title === null) {
             trouble(vaultId.slice(0, 10), 'This vault is not available to you right now. Its folder is untouched.')
             continue
           }
@@ -548,6 +557,7 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
               })
               entry.watcher = watcher
             }
+            entry.sync.vault.name = name
             const { active, settling, waiting, files } = await entry.sync.pass()
             if (settling) delay = Math.min(delay, 1600)
             const settled = !active && !settling && !waiting

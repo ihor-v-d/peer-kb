@@ -57,6 +57,8 @@ test('two peers keep one folder in step over the stock network', { timeout: 3000
     if (e.code !== 'MEMBER_NOT_FOUND') throw e
   }), 'approval')
   await ben.sync.until((e) => e.vault === 'Shared' && e.event === 'linked')
+  await ben.sync.until((e) => e.event === 'ready')
+  assert.deepEqual(ben.sync.events.filter((e) => e.event === 'problem'), [])
 
   const at = (peer, ...parts) => path.join(peer.folder, ...parts)
   await waitFor(async () => (await text(at(ben, 'stories', 'one.md'))) && (await text(at(ben, 'cover.jpg'))), 'first files')

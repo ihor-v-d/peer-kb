@@ -302,7 +302,7 @@ export function session(host, root, existed) {
           folders: Object.entries(state.folders || {}).map(([vaultId, folder]) => ({
             vaultId,
             folder,
-            name: rows.get(vaultId) || null
+            name: rows.get(vaultId) ?? null
           }))
         }
       }
