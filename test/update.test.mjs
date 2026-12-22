@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
+import { createConnection } from 'node:net'
 import { setTimeout as pause } from 'node:timers/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,6 +9,16 @@ import path from 'node:path'
 import { newer } from '../dist/update.js'
 import { parse } from '../dist/args.js'
 import { run, syncer, windows } from './cli-helpers.mjs'
+
+async function answers(endpoint) {
+  const file = await fs.readFile(endpoint, 'utf8').catch(() => null)
+  if (!file) return false
+  return new Promise((resolve) => {
+    const socket = createConnection(JSON.parse(file).address)
+    socket.once('connect', () => resolve(true)).once('error', () => resolve(false))
+    socket.once('connect', () => socket.destroy())
+  })
+}
 
 test('versions compare by number', () => {
   assert.ok(newer('0.10.0', '0.9.9'))
@@ -33,8 +44,9 @@ test('a supervised sync closes with its supervisor', { timeout: 150000 }, async 
     await sync.until((e) => e.event === 'ready')
     await fs.access(endpoint)
     await sync.stop(signal)
-    // The peer removes its endpoint only when it shuts down cleanly.
-    for (let i = 0; i < 80 && (await fs.access(endpoint).then(() => true, () => false)); i++) await pause(250)
-    await assert.rejects(fs.access(endpoint), { code: 'ENOENT' }, signal)
+    for (let i = 0; i < 80 && (await answers(endpoint)); i++) await pause(250)
+    assert.equal(await answers(endpoint), false, signal)
+    // Windows ends both processes at once. Elsewhere the peer removes its endpoint on a clean shutdown.
+    if (!windows) await assert.rejects(fs.access(endpoint), { code: 'ENOENT' }, signal)
   }
 })
