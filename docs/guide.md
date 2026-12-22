@@ -29,7 +29,7 @@ peer-kb sync ./team-notes
 A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows their member code and waits until a vault member approves it. Leave the window open. Files move while both people have sync running. After the first time, `peer-kb sync` without a folder continues every folder on this profile.
 
 - **Only that folder is shared.** The vault refuses `add` for files from anywhere else. Links, hidden files, `node_modules` and unfinished downloads stay local.
-- **Separate people, separate vaults.** Create another vault and pass `--vault <id>` with another folder. Folders cannot overlap, and members of one vault cannot see the other.
+- **Separate people, separate vaults.** Create another vault and pass `--vault <id>` with another folder. Folders cannot overlap, and members of one vault cannot see the other. [How commands choose a vault](#several-vaults-on-one-computer)
 - **Any file up to 100 MiB.** Images, archives and other files without text are shared but do not appear in search.
 - **Nothing is silently lost.** If two people edit a file before seeing each other's version, both versions stay, one as `name (conflict 1a2b3c).md`. A replaced or remotely deleted file moves to `.peer-kb/trash` inside the folder for 30 days.
 - **Emptied folders are held.** If most files disappear at once, sync leaves the vault alone and says so. Run `peer-kb sync --allow-deletes` to remove them for everyone. To get them back, run `peer-kb sync --off`, then `peer-kb sync <folder>`.
@@ -37,6 +37,23 @@ A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows the
 `peer-kb sync --auto-update` also installs new releases. It checks GitHub at start and every six hours, stops the sync, updates and starts it again. If an update fails, the installed version keeps running and the next try follows an hour later. `peer-kb update` checks once, by hand. Both need the global npm installation from the quick start.
 
 `--grow` lets a full vault raise its limit, which starts at 1 GiB. `peer-kb sync --off --vault <id>` stops sharing changes and keeps the files. Choose a folder outside iCloud Drive, OneDrive and Dropbox, because two sync tools on one folder undo each other's work.
+
+## Several vaults on one computer
+
+The directory you run a command in decides which vault it uses, for you and for your agents.
+
+| Where the command runs | Vault |
+| --- | --- |
+| In a shared folder | That folder's vault |
+| In a directory or Git project that contains one shared folder | That folder's vault |
+| In one that contains several | One of those, chosen with `--vault <id>` |
+| Anywhere else | Your only vault, or the one you name with `--vault <id>` |
+
+In the first three cases, a command for any other vault stops with `WRONG_VAULT`. That covers searching, reading, adding, inviting and approving. If the vault is unclear, the command stops with `CHOOSE_VAULT` and lists the candidates. Your home directory never counts as a project. `peer-kb vaults --json` shows the vault for the current directory as `here`.
+
+`peer-kb use <id>` only chooses the vault that the peer-kb terminal opens outside these places.
+
+This prevents mix-ups in peer-kb commands. Shared folders are still ordinary files, so an agent with access to your disk can open them directly. To rule that out, deny it access to the other folder in its own settings.
 
 ## See how files connect
 

@@ -41,7 +41,7 @@ Pair a vault with a folder and work with ordinary files. New files, edits and de
 peer-kb sync ./team-notes
 ```
 
-Add `--auto-update` to install new releases as they appear. Only that folder is shared. Use another vault and folder for other people. [How folder sync handles conflicts and deletions](docs/guide.md#keep-a-folder-in-sync)
+Add `--auto-update` to install new releases as they appear. Only that folder is shared. Use another vault and folder for other people. Commands follow the folder you are in and [refuse to touch another vault](docs/guide.md#several-vaults-on-one-computer). [How folder sync handles conflicts and deletions](docs/guide.md#keep-a-folder-in-sync)
 
 `peer-kb graph` opens a map of the files, connected by meaning.
 
