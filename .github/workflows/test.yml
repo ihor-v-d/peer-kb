@@ -10,6 +10,8 @@ jobs:
         include:
           - os: windows-2022
             node: '24'
+          - os: windows-2022
+            node: '26'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
