@@ -6,6 +6,7 @@ export function asDocument(entry, cache = []) {
     name: k.fileName,
     mime: k.mimeType,
     bytes: k.byteLength,
+    createdAt: k.createdAt,
     indexing: entry.status,
     localIndex: entry.loaded ? 'loaded' : 'pending',
     original: hint ? 'cache-recorded' : 'unverified',

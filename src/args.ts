@@ -33,6 +33,12 @@ export type Request = {
   device?: boolean
   waitMs?: number
   limit: number
+  folder?: string
+  sync?: boolean
+  saveAs?: string
+  fileId?: string
+  grow?: boolean
+  allowDeletes?: boolean
 }
 export const help = `peer-kb · A shared vault for your terminal and agents
 
@@ -43,6 +49,7 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   files | search <query>           Browse files or find passages with citations
   read <source-id> [--output path] Read text or export an original to a new file
   add <file-or-folder> [--preview] Import documents or preview the file list
+  sync [folder] [--off]            Keep a folder in step with a vault, both ways
   allow-add [--off]                Allow or disable agent imports in this vault
   share | approve <member-code>    Invite a peer or approve their access
   status | serve                  Check sync or keep this peer online
@@ -88,6 +95,8 @@ export function parse(argv: string[]) {
       limit: { type: 'string' },
       off: { type: 'boolean' },
       device: { type: 'boolean' },
+      grow: { type: 'boolean' },
+      'allow-deletes': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }
@@ -120,6 +129,7 @@ export function parse(argv: string[]) {
     'allow-add': ['workspace', 'project', 'vault', 'off'],
     status: ['project', 'workspace', 'vault'],
     serve: [],
+    sync: ['vault', 'off', 'grow', 'allow-deletes'],
     'model fetch': [],
     'model status': [],
     'skill install': [],
@@ -134,7 +144,7 @@ export function parse(argv: string[]) {
   const one = ['create', 'approve', 'grant', 'use', 'add', 'read', 'search', 'skill install'].includes(
     command
   )
-  if (p.length !== Number(one) || (one && !p[0]?.trim()))
+  if (command === 'sync' ? p.length > 1 || (v.off && p.length) : p.length !== Number(one) || (one && !p[0]?.trim()))
     throw new Failure('USAGE', 'Check the arguments for ' + command + ' in --help.')
   const number = (value: string | undefined, min: number, max: number) => {
     const n = Number(value)
@@ -193,6 +203,12 @@ export function parse(argv: string[]) {
     if (v['request-id'] !== undefined && !/^[\w.:-]{1,128}$/.test(v['request-id']))
       throw new Failure('USAGE', 'Use 1 to 128 letters, digits or . _ : - for the request ID.')
     req.requestId = v['request-id']
+  }
+  if (command === 'sync') {
+    if (p[0]) req.folder = path.resolve(p[0])
+    req.off = !!v.off
+    req.grow = !!v.grow
+    req.allowDeletes = !!v['allow-deletes']
   }
   if (command === 'invite') req.device = !!v.device
   if (command === 'allow-add') req.off = !!v.off

@@ -104,6 +104,22 @@ try {
       const { browser } = await import('./tui.js')
       process.stdout.write('Opening peer-kb…\n')
       await execute(root, req, false, (dispatch, signal) => browser(root, dispatch, signal))
+    } else if (req.command === 'sync') {
+      const { chooseFolder, forget, runSync } = await import('./sync.js')
+      if (req.off) {
+        const off = (await execute(root, { ...req, command: 'folder' }, json)) as { vaultId: string }
+        await forget(root, off.vaultId)
+        result = off
+      } else {
+        if (req.folder) req.folder = await chooseFolder(req.folder)
+        await execute(root, req, json, (dispatch, signal) =>
+          runSync(root, req, dispatch, signal, (event) => {
+            const { vault, event: kind, name, detail } = event
+            const line = [new Date().toLocaleTimeString(), vault, kind, name, detail].filter(Boolean).join(' · ')
+            process.stdout.write((json ? JSON.stringify(event) : line) + '\n')
+          })
+        )
+      }
     } else result = await execute(root, req, json)
     if (result !== undefined) {
       if (

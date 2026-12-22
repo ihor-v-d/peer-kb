@@ -19,12 +19,14 @@ const mimeTypes = {
 }
 
 export const mimeFor = (name) => mimeTypes[path.extname(name).toLowerCase()] || 'application/octet-stream'
+export const searchable = (name, bytes) =>
+  isSupportedRagDocument({ fileName: name, mimeType: mimeFor(name), bytes: bytes.subarray(0, 4096) })
 export const stamp = (st) => [st.dev, st.ino, st.size, Math.trunc(st.mtimeMs), Math.trunc(st.ctimeMs)].join(':')
 export const hash = (parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 // Node's native resolver expands Windows short paths the same way as the transfer's asynchronous check.
 const realpath = fs.realpathSync.native ?? fs.realpathSync
 
-function probe(file, name, st) {
+function probe(file, name, st, anyType) {
   if (!st.isFile()) return 'Not a regular file'
   if (st.size > MAX_KNOWLEDGE_BYTES) return 'Over 100 MiB'
   const fd = fs.openSync(file, 'r')
@@ -33,15 +35,13 @@ function probe(file, name, st) {
     // Core sniffs the same first 4096 bytes when it admits a knowledge upload.
     const bytes = b4a.alloc(Math.min(st.size, 4096))
     const n = bytes.length ? fs.readSync(fd, bytes, 0, bytes.length, 0) : 0
-    return isSupportedRagDocument({ fileName: name, mimeType: mimeFor(name), bytes: bytes.subarray(0, n) })
-      ? null
-      : 'Unsupported by QVAC Core'
+    return anyType || searchable(name, bytes.subarray(0, n)) ? null : 'Unsupported by QVAC Core'
   } finally {
     fs.closeSync(fd)
   }
 }
 
-export function planImport(input, profile) {
+export function planImport(input, profile, anyType = false) {
   const root = realpath(input)
   const stat = fs.statSync(root)
   const folder = stat.isDirectory()
@@ -57,7 +57,7 @@ export function planImport(input, profile) {
     throw new Fail('PROFILE_SOURCE', 'Choose documents outside the active peer-kb profile.')
 
   function collect(file, label, st) {
-    const reason = probe(file, label, st)
+    const reason = probe(file, label, st, anyType)
     if (reason) skipped.push({ name: label, reason })
     else files.push({ file, name: label, bytes: st.size, stamp: stamp(st) })
   }

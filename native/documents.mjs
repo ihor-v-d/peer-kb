@@ -4,7 +4,7 @@ import crypto from 'bare-crypto'
 import b4a from 'b4a'
 import { MAX_KNOWLEDGE_BYTES as MAX_BYTES } from '@qvac/core/rag/limits'
 import { Fail, pause } from './errors.mjs'
-import { hash, mimeFor, planImport, stamp } from './import-plan.mjs'
+import { hash, mimeFor, planImport, searchable, stamp } from './import-plan.mjs'
 import { asDocument, passages } from './eligibility.mjs'
 
 const INLINE_BYTES = 64 * 1024
@@ -114,7 +114,8 @@ async function upload(engine, projectId, name, fileId, data) {
       meshId: projectId,
       fileId,
       fileName: name,
-      mimeType: mimeFor(name),
+      // Core stores a PDF it cannot parse as an unsearchable original, which suits images and archives.
+      mimeType: searchable(name, data) ? mimeFor(name) : 'application/pdf',
       totalBytes: size
     })
     const blockSize = 128 * 1024
@@ -191,9 +192,15 @@ async function importCapacity(plan, args, state, vault, live, input) {
 export async function add(host, context, args, state, save) {
   const vault = await context()
   const { projectId, entries } = vault
-  if (!args.preview && !args.confirmed && !state.allowed?.includes(projectId))
+  const folderPath = state.folders?.[projectId]
+  if (args.sync ? !folderPath : folderPath)
+    throw args.sync
+      ? new Fail('NO_FOLDER', 'This vault has no synced folder.')
+      : new Fail('FOLDER_VAULT', 'This vault only shares its synced folder. Save the file in ' + folderPath)
+  if (!args.preview && !args.confirmed && !args.sync && !state.allowed?.includes(projectId))
     throw new Fail('ADD_DISABLED', 'Enable agent imports in this vault with allow-add.')
-  const plan = args.prepared || planImport(args.file, host.root)
+  const plan = args.prepared || planImport(args.file, host.root, !!args.sync)
+  if (args.sync) for (const item of plan.files) item.name = args.saveAs
   const input = (item, keep) => collectInput(item, args.prepared ? host.inputChunks(item.index) : localInput(item), keep)
   const review = hash([projectId, plan.review])
   if (args.review && args.review !== review)
@@ -221,7 +228,7 @@ export async function add(host, context, args, state, save) {
     const latest = await host.engine.listKnowledgeBase({ meshId: projectId })
     const needed = proposedCap(latest.usedBytes, latest.capBytes, newBytes)
     if (needed !== null) {
-      if (!args.review || !Number.isSafeInteger(args.growToBytes) || args.growToBytes < needed)
+      if (!(args.review || args.sync) || !Number.isSafeInteger(args.growToBytes) || args.growToBytes < needed)
         throw new Fail('VAULT_CAPACITY', 'This selection exceeds the vault limit. Preview it and confirm the increase before saving.')
       await host.engine.setKnowledgeCap({ meshId: projectId, bytes: needed })
       if ((await host.engine.listKnowledgeBase({ meshId: projectId })).capBytes < needed)
@@ -232,7 +239,7 @@ export async function add(host, context, args, state, save) {
     failed = []
   for (const item of plan.files) {
     try {
-      receipts.push(await addFile(host, projectId, item, folder, args.requestId, existing, state, save, input))
+      receipts.push(await addFile(host, projectId, item, folder, args, existing, state, save, input))
     } catch (e) {
       if (!folder || e.code === 'CONNECTION_LOST') throw e
       failed.push({ name: item.name, reason: e.message })
@@ -260,9 +267,13 @@ export async function add(host, context, args, state, save) {
     : documents[0]
 }
 
-async function addFile(host, projectId, item, folder, requestId, existing, state, save, input) {
+async function addFile(host, projectId, item, folder, { requestId, sync, fileId: chosenId }, existing, state, save, input) {
   const { name } = item
   const { digest, data } = await input(item, true)
+  if (sync) {
+    if (!existing.has(chosenId)) await upload(host.engine, projectId, name, chosenId, data)
+    return { name, ticket: chosenId, sourceId: chosenId }
+  }
   const ticket = importTicket(folder, name, requestId, digest) || crypto.randomUUID()
   const key = requestKey(projectId, ticket)
   const old = state.requests?.[key]

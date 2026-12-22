@@ -10,6 +10,10 @@ import { asDocument, liveEntries } from './eligibility.mjs'
 const hex = (key) => key && b4a.toString(key, 'hex')
 const usable = (m) => !['kicked', 'leaving', 'error', 'needs-upgrade'].includes(m.state)
 const brief = (p) => ({ projectId: p.projectId, name: p.name })
+function within(parent, child) {
+  const relative = path.relative(parent, child)
+  return relative === '' || (relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative))
+}
 
 async function first(stream) {
   try {
@@ -99,7 +103,11 @@ export function session(host, root, existed) {
       })
     }
     return {
-      vaults: rows.map((p) => ({ vaultId: p.projectId, name: p.name })),
+      vaults: rows.map((p) => ({
+        vaultId: p.projectId,
+        name: p.name,
+        folder: state.folders?.[p.projectId] || null
+      })),
       selected: rows.some((p) => p.projectId === state.projectId) ? state.projectId : null,
       pending
     }
@@ -268,6 +276,41 @@ export function session(host, root, existed) {
         state.allowed = [...allowed]
         save()
         return { projectId: p.projectId, addEnabled: !args.off }
+      }
+      case 'folder': {
+        const p = await context(args, false)
+        const folders = { ...state.folders }
+        if (args.off) delete folders[p.projectId]
+        else {
+          const current = folders[p.projectId]
+          if (current && current !== args.folder)
+            throw new Fail('FOLDER_VAULT', p.name + ' already syncs ' + current + '. Turn that off with sync --off.')
+          for (const [id, other] of Object.entries(folders))
+            if (id !== p.projectId && (within(other, args.folder) || within(args.folder, other)))
+              throw new Fail('FOLDER_OVERLAP', 'Another vault already shares ' + other + '. Choose a separate folder.')
+          if (within(root, args.folder) || within(args.folder, root))
+            throw new Fail('PROFILE_SOURCE', 'Choose a folder outside the peer-kb profile.')
+          folders[p.projectId] = args.folder
+        }
+        state.folders = folders
+        save()
+        return { vaultId: p.projectId, name: p.name, folder: folders[p.projectId] || null }
+      }
+      case 'folders': {
+        const rows = new Map((await projects()).map((p) => [p.projectId, p.name]))
+        return {
+          folders: Object.entries(state.folders || {}).map(([vaultId, folder]) => ({
+            vaultId,
+            folder,
+            name: rows.get(vaultId) || null
+          }))
+        }
+      }
+      case 'remove': {
+        const p = await context(args, false)
+        if (!state.folders?.[p.projectId]) throw new Fail('NO_FOLDER', 'This vault has no synced folder.')
+        await engine.removeKnowledge({ meshId: p.projectId, knowledgeId: args.sourceId, at: Date.now() })
+        return { sourceId: args.sourceId, removed: true }
       }
       case 'add':
       case 'add path':

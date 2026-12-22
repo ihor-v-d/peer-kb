@@ -54,3 +54,53 @@ export async function owner(profile) {
     await ended
   }
 }
+export async function syncer(profile, folder, ...args) {
+  const job = spawn(process.execPath, [cli, '--profile', profile, 'sync', ...(folder ? [folder] : []), ...args, '--json'], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  const events = []
+  let log = ''
+  let rest = ''
+  let check = () => {}
+  job.stderr.on('data', (data) => (log += data))
+  job.stdout.setEncoding('utf8').on('data', (data) => {
+    const lines = (rest + data).split('\n')
+    rest = lines.pop()
+    events.push(...lines.map((line) => JSON.parse(line)))
+    check()
+  })
+  let exited = false
+  const ended = new Promise((resolve) => job.on('close', () => resolve((exited = true))))
+  void ended.then(() => check())
+  const until = async (match, times = 1, timeout = 90000) => {
+    let timer
+    try {
+      await new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Sync event missing. Seen: ' + JSON.stringify(events) + log)), timeout)
+        check = () => {
+          if (events.filter(match).length >= times) resolve()
+          else if (exited) reject(new Error('Sync stopped: ' + log))
+        }
+        check()
+      })
+    } finally {
+      clearTimeout(timer)
+      check = () => {}
+    }
+  }
+  const sync = {
+    events,
+    until,
+    async stop() {
+      if (!exited) job.kill(windows ? 'SIGKILL' : 'SIGINT')
+      await ended
+    }
+  }
+  try {
+    await until((e) => e.event)
+  } catch (e) {
+    await sync.stop()
+    throw e
+  }
+  return sync
+}

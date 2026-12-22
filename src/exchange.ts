@@ -77,7 +77,7 @@ type Plan = {
   skipped: { name: string; reason: string }[]
 }
 export type Prepared = Omit<Plan, 'files'> & { files: { name: string; bytes: number; index: number }[] }
-type Planner = { planImport(file: string, root: string): Plan; stamp(stat: import('node:fs').Stats): string }
+type Planner = { planImport(file: string, root: string, anyType?: boolean): Plan; stamp(stat: import('node:fs').Stats): string }
 const plannerUrl = new URL('../native/import-plan.mjs', import.meta.url).href
 const planner = (): Promise<Planner> => import(plannerUrl)
 const maxFile = 100 * 1024 * 1024
@@ -169,10 +169,11 @@ async function receiveExport(wire: Wire, output: string, result: { bytes: number
 }
 
 const adminPrefix = '.peer-kb-approval-'
+const consent = new Set(['allow-add', 'folder'])
 export async function callRemote(wire: Wire, root: string, request: Request) {
   const { file, output, confirmed, settleIndex, ...req } = request
-  const plan = req.command === 'add' ? (await planner()).planImport(file!, root) : undefined
-  const authorize = !!confirmed || req.command === 'allow-add'
+  const plan = req.command === 'add' ? (await planner()).planImport(file!, root, !!req.sync) : undefined
+  const authorize = !!confirmed || consent.has(req.command)
   await wire.send({
     req,
     plan: plan && prepared(plan),
@@ -230,6 +231,9 @@ const commands = new Set([
   'grant',
   'approve',
   'allow-add',
+  'folder',
+  'folders',
+  'remove',
   'files',
   'list',
   'search',
@@ -253,7 +257,11 @@ const fields = new Set([
   'off',
   'device',
   'waitMs',
-  'limit'
+  'limit',
+  'folder',
+  'sync',
+  'saveAs',
+  'fileId'
 ])
 
 export async function handleRemote(wire: Wire, root: string, packet: any, dispatch: Dispatch) {
@@ -268,7 +276,7 @@ export async function handleRemote(wire: Wire, root: string, packet: any, dispat
     (interactive && (req.command !== 'add' || !req.review || !req.project))
   )
     throw invalid()
-  if (interactive || req.command === 'allow-add') {
+  if (interactive || consent.has(req.command)) {
     // Profile write access is the authority for local consent; possession of the IPC token alone is insufficient.
     const nonce = randomUUID()
     wire.socket.setTimeout(10000)
