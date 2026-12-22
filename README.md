@@ -41,7 +41,7 @@ Pair a vault with a folder and work with ordinary files. New files, edits and de
 peer-kb sync ./team-notes
 ```
 
-Only that folder is shared. Use another vault and folder for other people. [How folder sync handles conflicts and deletions](docs/guide.md#keep-a-folder-in-sync)
+Add `--auto-update` to install new releases as they appear. Only that folder is shared. Use another vault and folder for other people. [How folder sync handles conflicts and deletions](docs/guide.md#keep-a-folder-in-sync)
 
 ## How the Holepunch peer network works
 

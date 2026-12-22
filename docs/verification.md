@@ -16,6 +16,8 @@ On macOS arm64 with Node.js 22.23.5, two separate profiles joined over stock dis
 
 The Node suite drives the sync engine with an in-memory vault. It covers unseen double edits, an edit against a deletion, lost records, an upload interrupted before it was recorded, a file changed while uploading, a missing or emptied folder, and hostile names from a peer. A randomized test runs three peers through edits, deletions and disconnections and checks that they converge and that no text is lost. A single-peer test runs the same command against real Core. Both run in the CI workflow. The two-peer network test runs with `npm run test:peers`.
 
+A separate check installs a package that claims to be version 0.0.1, lets it sync, and waits for `--auto-update` to replace it with the published release. The restarted peer then sends a new file. It runs on macOS, Linux and Windows in the CI workflow.
+
 ## Folder import, 4 December 2026
 
 On macOS arm64, the installed **peer-kb 0.1.1** imported a folder containing Markdown, two PDFs, a Word document in a subfolder and a ZIP. After the process closed, fresh searches found the expected text in the Markdown, the text PDF (page 1) and the Word document. Each result had its original relative path, source ID and chunk ID. Core reported “no extractable text” for the blank PDF. The original was still available. The preview identified the ZIP as unsupported.

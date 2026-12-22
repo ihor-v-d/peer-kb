@@ -34,6 +34,8 @@ A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows the
 - **Nothing is silently lost.** If two people edit a file before seeing each other's version, both versions stay, one as `name (conflict 1a2b3c).md`. A replaced or remotely deleted file moves to `.peer-kb/trash` inside the folder for 30 days.
 - **Emptied folders are held.** If most files disappear at once, sync leaves the vault alone and says so. Run `peer-kb sync --allow-deletes` to remove them for everyone. To get them back, run `peer-kb sync --off`, then `peer-kb sync <folder>`.
 
+`peer-kb sync --auto-update` also installs new releases. It checks GitHub at start and every six hours, stops the sync, updates and starts it again. If an update fails, the installed version keeps running and the next try follows an hour later. `peer-kb update` checks once, by hand. Both need the global npm installation from the quick start.
+
 `--grow` lets a full vault raise its limit, which starts at 1 GiB. `peer-kb sync --off --vault <id>` stops sharing changes and keeps the files. Choose a folder outside iCloud Drive, OneDrive and Dropbox, because two sync tools on one folder undo each other's work.
 
 ## Search and verify a source
