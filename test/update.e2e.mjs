@@ -39,9 +39,10 @@ test('a running sync updates itself from the latest release', { timeout: 900000 
   const cli = path.join(home, 'bin', 'peer-kb.js')
   execFileSync(process.execPath, [cli, '--profile', profile, 'create', 'Update', '--json'], { env })
 
+  // The first check comes late enough for the peer to be serving, with its native files in use.
   const driver = `import(${JSON.stringify(pathToFileURL(path.join(home, 'dist', 'update.js')).href)}).then(({ autoUpdate }) =>
     autoUpdate(${JSON.stringify(['--profile', profile, 'sync', folder, '--json'])},
-      (detail, problem) => console.log(JSON.stringify({ update: detail, problem })), { atStart: false, every: 4000 }))`
+      (detail, problem) => console.log(JSON.stringify({ update: detail, problem })), { atStart: false, every: ${windows ? 40000 : 12000} }))`
   const job = spawn(process.execPath, ['-e', driver], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: !windows })
   const ended = new Promise((resolve) => job.once('close', resolve))
   t.after(async () => {
