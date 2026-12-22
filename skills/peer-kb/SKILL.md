@@ -12,6 +12,8 @@ Run `peer-kb vaults --json` first. A vault with a `folder` keeps that folder in 
 - **Share only what was asked for.** Everything in the folder reaches every member's computer. Never put passwords, keys or files from elsewhere in it unless the user names them. Deleting or editing a file does so for everyone, so confirm before removing or rewriting someone else's work.
 - `peer-kb sync` must be running for changes to travel. If a new file is missing from `peer-kb files --vault <id> --json` after a minute, tell the user to start it. A file named `… (conflict …)` holds the other version of a double edit. Offer to merge the two.
 
+- When the user wants to see how notes relate, run `peer-kb graph --vault <id> --json` and give them the `output` page to open.
+
 `peer-kb add` is switched off for these vaults. The steps below cover vaults without a folder, and reading sources in any vault.
 
 ## Vaults

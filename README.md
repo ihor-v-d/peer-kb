@@ -43,6 +43,8 @@ peer-kb sync ./team-notes
 
 Add `--auto-update` to install new releases as they appear. Only that folder is shared. Use another vault and folder for other people. [How folder sync handles conflicts and deletions](docs/guide.md#keep-a-folder-in-sync)
 
+`peer-kb graph` opens a map of the files, connected by meaning.
+
 ## How the Holepunch peer network works
 
 Hyperswarm finds peers on the same discovery topic through HyperDHT. When their networks allow it, the peers connect directly over a Noise-encrypted channel. Corestore replicates signed Hypercore logs over that connection.

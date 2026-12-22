@@ -38,6 +38,10 @@ A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows the
 
 `--grow` lets a full vault raise its limit, which starts at 1 GiB. `peer-kb sync --off --vault <id>` stops sharing changes and keeps the files. Choose a folder outside iCloud Drive, OneDrive and Dropbox, because two sync tools on one folder undo each other's work.
 
+## See how files connect
+
+`peer-kb graph` opens a map of the vault in your browser. Files with similar content sit close together, and a stronger line marks a link someone wrote, such as a Markdown link, a `[[wiki link]]` or a path in backticks. Select a file to see its closest neighbours and open it. The page is one local file that works offline. Run the command again after adding files. `--output map.html` saves it somewhere else.
+
 ## Search and verify a source
 
 In Codex, send `$peer-kb List the files in my vault.` In Claude Code, send `/peer-kb List the files in my vault.` A citation includes the filename, source ID, chunk ID and page when available. [More skill examples](../site/how-it-works.html#agent)
