@@ -20,7 +20,8 @@ test(
     t.after(async () => {
       watcher?.close()
       await stop()
-      await fs.rm(dir, { recursive: true, force: true })
+      // Windows can hold the database lock for a moment after the peer is terminated.
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })
     })
     await run(root, 'create', 'Permissions')
     const file = path.join(docs, 'notes.md')
