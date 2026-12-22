@@ -9,7 +9,7 @@ export const windows = process.platform === 'win32'
 export async function run(profile, ...args) {
   try {
     const { stdout } = await runFile(process.execPath, [cli, '--profile', profile, ...args, '--json'], {
-      timeout: 60000
+      timeout: 180000 // The first search or import on a new machine downloads the embedding model.
     })
     return JSON.parse(stdout)
   } catch (e) {

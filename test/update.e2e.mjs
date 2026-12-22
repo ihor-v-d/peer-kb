@@ -16,7 +16,12 @@ test('a running sync updates itself from the latest release', { timeout: 900000 
   // Unpacking the native engine takes minutes on Windows. The marks show a stall apart from a slow disk.
   const began = Date.now()
   const mark = (step) => console.error(Math.round((Date.now() - began) / 1000) + 's · ' + step)
-  const latest = await latestVersion()
+  // A package can take a few minutes to become visible after its release.
+  let latest = await latestVersion()
+  for (let i = 0; !latest && i < 30; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10000))
+    latest = await latestVersion()
+  }
   assert.ok(latest, 'a published release with its package')
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'peer-kb-update-')))
   const [stage, prefix, profile, folder] = ['stage', 'prefix', 'profile', 'files'].map((n) => path.join(dir, n))
