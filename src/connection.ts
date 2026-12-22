@@ -259,7 +259,7 @@ async function serve(
     if (!signal?.aborted) {
       ui = interact?.(dispatch, uiController.signal)
       await Promise.race([
-        ui || stopped,
+        ui ? Promise.race([ui, stopped]) : stopped,
         worker.closed.then(() => {
           throw new Failure('WORKER_EXIT', 'The native peer stopped. Restart serve to reconnect.')
         })
