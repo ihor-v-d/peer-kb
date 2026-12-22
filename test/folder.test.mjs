@@ -40,6 +40,10 @@ test('real Core keeps one folder in step and shares nothing else', { timeout: 24
   assert.match(hits[0].excerpt, /amber nine/)
   assert.ok(!hits.some((h) => /violet seven/.test(h.excerpt)))
 
+  const map = await run(profile, 'graph')
+  assert.equal(map.files, 3)
+  assert.match(await fs.readFile(map.output, 'utf8'), /пьесы\/scene 1\.md/)
+
   await fs.rm(file)
   await sync.until((e) => e.event === 'removed' && e.name === 'пьесы/scene 1.md')
   assert.equal((await run(profile, 'files')).documents.length, 2)

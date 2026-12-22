@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>File map</title>
+<style>
+:root { color-scheme: light; --surface: #ffffff; --panel: #f7f7f6; --line: #e3e3e1; --ink: #191919; --soft: #666666;
+  --edge: #a9a9a5; --one: #257de0; --two: #f47230; --three: #00b894; --rest: #8a8a87; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --surface: #191919; --panel: #212121; --line: #343434;
+  --ink: #efefef; --soft: #9c9c9c; --edge: #6a6a68; --one: #338ced; --two: #e76624; --three: #00a888; --rest: #8d8d8a; } }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 330px 1fr; background: var(--surface); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+header { padding: 16px 16px 10px; }
+h1 { font-size: 17px; margin: 0 0 2px; overflow-wrap: anywhere; }
+header p, .made { margin: 0; color: var(--soft); font-size: 12.5px; }
+input { width: 100%; margin-top: 12px; padding: 8px 10px; font: inherit; color: inherit; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--one); outline-offset: 1px; }
+#files { flex: 1; overflow: auto; margin: 0; padding: 0 8px 12px; list-style: none; }
+#files button { width: 100%; display: grid; grid-template-columns: 14px 1fr; gap: 8px; padding: 6px 8px; text-align: left; font: inherit;
+  color: inherit; background: none; border: 0; border-radius: 7px; cursor: pointer; }
+#files button:hover { background: var(--line); }
+#files button[aria-pressed=true] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+#files i { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; }
+#files b { font-weight: 550; overflow-wrap: anywhere; } #files small { display: block; color: var(--soft); overflow-wrap: anywhere; }
+#detail { padding: 12px 16px 14px; border-top: 1px solid var(--line); max-height: 46vh; overflow: auto; }
+#detail h2 { font-size: 14.5px; margin: 0; overflow-wrap: anywhere; } #detail p { margin: 2px 0 8px; color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
+#detail ul { list-style: none; margin: 4px 0 0; padding: 0; } #detail li { display: flex; gap: 10px; justify-content: space-between; padding: 2px 0; }
+#detail li button { font: inherit; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; text-decoration: underline;
+  text-decoration-color: var(--line); text-underline-offset: 3px; overflow-wrap: anywhere; }
+#detail li span { color: var(--soft); flex: none; font-size: 12.5px; } a { color: inherit; }
+main { position: relative; min-width: 0; min-height: 0; } canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#legend { position: absolute; left: 16px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 7px 11px; list-style: none;
+  font-size: 12.5px; color: var(--soft); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; max-width: calc(100% - 32px); }
+#legend li { display: flex; align-items: center; gap: 6px; } #legend i { width: 10px; height: 10px; border-radius: 50%; } #legend i.line { width: 18px; height: 0; border-radius: 0; border-top: 2px solid var(--soft); }
+#legend i.near { border-top: 1px solid var(--edge); }
+@media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 58vh 1fr; height: auto; min-height: 100vh; } main { order: -1; } aside { border-right: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<aside>
+  <header><h1 id="title"></h1><p id="summary"></p><input id="search" type="search" placeholder="Find a file" aria-label="Find a file"></header>
+  <ul id="files"></ul>
+  <section id="detail" hidden aria-live="polite"></section>
+</aside>
+<main><canvas id="map" role="img"></canvas><ul id="legend"></ul></main>
+<script>
+const data = /*DATA*/null
+const $ = (id) => document.getElementById(id)
+const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), text === undefined ? {} : { textContent: text }, props)
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+
+const nodes = data.nodes.map((n) => {
+  const parts = n.name.split('/')
+  const file = parts.at(-1).replace(/\.[^.]+$/, '')
+  // SKILL.md, README.md and index files take the name of the folder they describe.
+  const label = /^(skill|readme|index)$/i.test(file) && parts.length > 1 ? parts.at(-2) : file
+  return { ...n, group: parts.length > 1 ? parts[0] : '', label, near: [], r: 5 + Math.min(9, Math.log2(1 + n.bytes / 2048)) }
+})
+data.edges.forEach((e) => { nodes[e.a].near.push({ to: e.b, ...e }); nodes[e.b].near.push({ to: e.a, ...e }) })
+nodes.forEach((n) => n.near.sort((x, y) => y.link - x.link || y.score - x.score))
+
+// Three hues stay apart for every reader. Further folders share a neutral one and keep their labels.
+const sizes = Map.groupBy ? Map.groupBy(nodes, (n) => n.group) : nodes.reduce((m, n) => m.set(n.group, [...(m.get(n.group) || []), n]), new Map())
+const groups = [...sizes].filter(([g]) => g).sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1)).map(([g]) => g)
+const hue = (group) => ['--one', '--two', '--three'][groups.indexOf(group)] || '--rest'
+
+// A deterministic layout: the same files always give the same map.
+;(() => {
+  const n = nodes.length
+  const spread = 46 * Math.sqrt(n)
+  nodes.forEach((p, i) => { const a = i * 2.39996; const d = spread * Math.sqrt((i + 0.5) / n); p.x = Math.cos(a) * d; p.y = Math.sin(a) * d; p.vx = p.vy = 0 })
+  const rounds = n > 600 ? 120 : 420
+  for (let step = 0; step < rounds; step++) {
+    const heat = 1 - step / rounds
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = nodes[i], b = nodes[j]
+      let dx = b.x - a.x || 0.01, dy = b.y - a.y || 0.01
+      const d2 = dx * dx + dy * dy
+      const push = (a.group === b.group ? 2400 : 4600) / d2
+      const d = Math.sqrt(d2); dx /= d; dy /= d
+      const f = Math.min(push, 12) + (d < a.r + b.r + 14 ? 3 : 0)
+      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f
+    }
+    for (const e of data.edges) {
+      const a = nodes[e.a], b = nodes[e.b]
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1
+      const f = ((d - (e.link ? 62 : 84)) * (e.link ? 0.05 : 0.02 + 0.05 * e.score)) / d
+      a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f
+    }
+    for (const p of nodes) { p.vx -= p.x * 0.004; p.vy -= p.y * 0.004; p.x += p.vx * heat; p.y += p.vy * heat; p.vx *= 0.72; p.vy *= 0.72 }
+  }
+})()
+
+const canvas = $('map'), ctx = canvas.getContext('2d')
+let view = { x: 0, y: 0, k: 1 }, chosen = null, hover = null, matches = null, touched = false
+const active = () => hover ?? chosen
+function fit() {
+  const w = canvas.clientWidth, h = canvas.clientHeight
+  const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y)
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  const k = Math.min(2.2, (w - 170) / (x1 - x0 + 40), (h - 120) / (y1 - y0 + 40))
+  view = { k, x: w / 2 - ((x0 + x1) / 2) * k, y: (h - 24) / 2 - ((y0 + y1) / 2) * k }
+}
+function draw() {
+  const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); if (!touched) fit() }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  const focus = active(), close = focus === null ? null : new Set([focus, ...nodes[focus].near.map((e) => e.to)])
+  const dim = (id) => (close && !close.has(id)) || (matches && focus === null && !matches.has(id))
+  const at = (n) => [n.x * view.k + view.x, n.y * view.k + view.y]
+  const [edge, soft, ink, surface] = ['--edge', '--soft', '--ink', '--surface'].map(css)
+  for (const e of data.edges) {
+    const on = focus !== null && (e.a === focus || e.b === focus)
+    const [ax, ay] = at(nodes[e.a]), [bx, by] = at(nodes[e.b])
+    ctx.globalAlpha = on ? 1 : dim(e.a) || dim(e.b) || focus !== null ? 0.12 : e.link ? 0.75 : 0.35 + e.score * 0.5
+    ctx.strokeStyle = on || e.link ? soft : edge
+    ctx.lineWidth = e.link || on ? 1.6 : 1
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke()
+  }
+  const scale = Math.max(0.75, Math.min(1.5, view.k))
+  for (const n of nodes) {
+    const [x, y] = at(n), r = n.r * scale
+    ctx.globalAlpha = dim(n.id) ? 0.18 : 1
+    ctx.fillStyle = surface; ctx.beginPath(); ctx.arc(x, y, r + 2, 0, 7); ctx.fill()
+    ctx.fillStyle = css(hue(n.group)); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill()
+    if (n.id === focus) { ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 3.5, 0, 7); ctx.stroke() }
+  }
+  // Labels go to the most connected files first and never cover each other.
+  const taken = nodes.map((n) => { const [x, y] = at(n), r = n.r * scale; return [x - r, y - r, x + r, y + r] })
+  ctx.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'
+  const order = [...nodes].sort((a, b) => (close ? close.has(b.id) - close.has(a.id) : 0) || (b.id === focus) - (a.id === focus) || b.near.length - a.near.length || b.r - a.r)
+  for (const n of order) {
+    if (dim(n.id)) continue
+    const [x, y] = at(n), text = n.label.length > 30 ? n.label.slice(0, 28).trimEnd() + '…' : n.label
+    const half = ctx.measureText(text).width / 2 + 3, top = y + n.r * scale + 4
+    const box = [x - half, top, x + half, top + 15]
+    const hub = n.near.length > 7
+    if (n.id !== focus && taken.some((t, i) => i !== n.id && !(hub && i < nodes.length) && box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue
+    taken.push(box)
+    ctx.globalAlpha = 0.85; ctx.fillStyle = surface; ctx.fillRect(box[0], box[1], half * 2, 15)
+    ctx.globalAlpha = 1; ctx.fillStyle = hub || n.id === focus ? ink : soft; ctx.fillText(text, x, top + 1)
+  }
+  ctx.globalAlpha = 1
+}
+const redraw = () => requestAnimationFrame(draw)
+const size = (b) => b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB'
+
+function choose(id) {
+  chosen = id
+  hover = null
+  document.querySelectorAll('#files button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.id) === id)))
+  const box = $('detail')
+  box.hidden = id === null
+  if (id !== null) {
+    const n = nodes[id]
+    const list = el('ul')
+    for (const e of n.near) {
+      const item = el('li'), go = el('button', nodes[e.to].label, { type: 'button', title: nodes[e.to].name })
+      go.onclick = () => choose(e.to)
+      item.append(go, el('span', e.link ? 'linked' : Math.round(e.score * 100) + '% alike'))
+      list.append(item)
+    }
+    const where = el('p', n.name + ' · ' + size(n.bytes))
+    if (n.url) where.append(' · ', el('a', 'Open file', { href: n.url, target: '_blank', rel: 'noopener' }))
+    box.replaceChildren(el('h2', n.label), where, n.near.length ? list : el('p', 'Nothing similar yet.'))
+  }
+  redraw()
+}
+function list() {
+  const query = $('search').value.trim().toLowerCase()
+  matches = query ? new Set(nodes.filter((n) => n.name.toLowerCase().includes(query)).map((n) => n.id)) : null
+  $('files').replaceChildren(...nodes.filter((n) => !matches || matches.has(n.id)).map((n) => {
+    const item = el('li'), button = el('button', undefined, { type: 'button' }), text = el('span'), dotMark = el('i')
+    dotMark.style.background = 'var(' + hue(n.group) + ')'
+    button.dataset.id = n.id
+    button.setAttribute('aria-pressed', String(n.id === chosen))
+    text.append(el('b', n.label), el('small', n.name))
+    button.append(dotMark, text)
+    button.onclick = () => choose(n.id === chosen ? null : n.id)
+    button.onpointerenter = () => { hover = n.id; redraw() }
+    button.onpointerleave = () => { hover = null; redraw() }
+    item.append(button)
+    return item
+  }))
+  redraw()
+}
+function hit(event) {
+  const box = canvas.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top
+  let best = null, reach = Infinity
+  for (const n of nodes) { const d = Math.hypot(n.x * view.k + view.x - x, n.y * view.k + view.y - y); if (d < reach && d < Math.max(14, n.r * view.k + 6)) { best = n.id; reach = d } }
+  return best
+}
+let drag = null
+canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false } }
+canvas.onpointermove = (e) => {
+  if (drag) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = touched = true
+    if (drag.moved) { view.x = drag.vx + e.clientX - drag.x; view.y = drag.vy + e.clientY - drag.y; redraw() }
+    return
+  }
+  const id = hit(e)
+  canvas.style.cursor = id === null ? 'grab' : 'pointer'
+  if (id !== hover) { hover = id; redraw() }
+}
+canvas.onpointerup = (e) => { const click = drag && !drag.moved; drag = null; if (click) choose(hit(e)) }
+canvas.onpointerleave = () => { hover = null; redraw() }
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault()
+  touched = true
+  const box = canvas.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top
+  const k = Math.max(0.15, Math.min(6, view.k * Math.exp(-e.deltaY * 0.0016)))
+  view = { k, x: x - ((x - view.x) * k) / view.k, y: y - ((y - view.y) * k) / view.k }
+  redraw()
+}, { passive: false })
+canvas.ondblclick = () => { touched = false; fit(); redraw() }
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('search').value = ''; choose(null); list() } })
+addEventListener('resize', redraw)
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw)
+
+document.title = data.vault + ' · file map'
+$('title').textContent = data.vault
+$('summary').textContent = nodes.length + (nodes.length === 1 ? ' file' : ' files') + ' · ' + data.edges.length + ' connections · ' + new Date(data.made).toLocaleString()
+canvas.setAttribute('aria-label', 'Map of ' + nodes.length + ' files. The list beside it holds the same files and connections.')
+const legend = groups.slice(0, 3).map((g) => [g, hue(g)])
+if (groups.length > 3 || sizes.has('')) legend.push([groups.length > 3 ? 'other folders' : 'no folder', '--rest'])
+$('legend').replaceChildren(...legend.map(([name, color]) => { const item = el('li'), mark = el('i'); mark.style.background = 'var(' + color + ')'; item.append(mark, name); return item }),
+  ...[['line', 'linked'], ['line near', 'similar meaning']].map(([kind, name]) => { const item = el('li'); item.append(el('i', undefined, { className: kind }), name); return item }))
+$('search').oninput = list
+list()
+</script>
+</body>
+</html>

@@ -110,6 +110,13 @@ try {
     } else if (req.command === 'update') {
       const { update } = await import('./update.js')
       result = await update((detail) => process.stderr.write(detail + '\n'))
+    } else if (req.command === 'graph') {
+      const { graph, openFile } = await import('./graph.js')
+      await execute(root, req, json, async (dispatch) => {
+        const made = await graph(root, req, dispatch, (line) => process.stderr.write(line + '\n'))
+        if (!json && process.stdout.isTTY) openFile(made.output)
+        result = made
+      })
     } else if (req.command === 'sync') {
       const { chooseFolder, forget, runSync } = await import('./sync.js')
       const print = (event: SyncEvent) => {

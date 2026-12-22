@@ -45,7 +45,7 @@ export async function openHost(root, options = {}) {
   const core = new Core(() => server, {
     logger,
     storagePath: path.join(root, 'core'),
-    app: { version: '0.22.0', build: 'peer-kb/0.3.0', channel: 'prod' },
+    app: { version: '0.22.0', build: 'peer-kb/0.4.0', channel: 'prod' },
     device: {
       name: 'peer-kb · ' + os.hostname(),
       capabilityProfile: 'mid',

@@ -306,6 +306,11 @@ export function session(host, root, existed) {
           }))
         }
       }
+      case 'embed': {
+        await context(args, false)
+        const [vector] = await harness.embed({ model: MODEL, texts: [args.query] })
+        return { vector: Array.from(vector) }
+      }
       case 'remove': {
         const p = await context(args, false)
         if (!state.folders?.[p.projectId]) throw new Fail('NO_FOLDER', 'This vault has no synced folder.')

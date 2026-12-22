@@ -7,8 +7,8 @@ Guide the user through the steps below. One computer is enough for the first cit
 Set up peer-kb on this computer using Git, Node.js 22.12 or later and npm. Reuse a matching install from the selected checkout or release, or install it using the instructions below. Verify the installation with peer-kb --version.
 
 If the release archive is available, install it with npm.
-npm install --global 'https://github.com/ihor-v-d/peer-kb/releases/download/v0.3.0/peer-kb-0.3.0.tgz'
-If the release is unavailable, build from source. Clone https://github.com/ihor-v-d/peer-kb.git into a new directory. In that checkout, check that package.json names peer-kb 0.3.0. Run npm ci --ignore-scripts, then npm pack, then npm install --global ./peer-kb-0.3.0.tgz.
+npm install --global 'https://github.com/ihor-v-d/peer-kb/releases/download/v0.4.0/peer-kb-0.4.0.tgz'
+If the release is unavailable, build from source. Clone https://github.com/ihor-v-d/peer-kb.git into a new directory. In that checkout, check that package.json names peer-kb 0.4.0. Run npm ci --ignore-scripts, then npm pack, then npm install --global ./peer-kb-0.4.0.tgz.
 
 ## Install the skill for this agent
 

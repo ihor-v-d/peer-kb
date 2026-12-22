@@ -234,6 +234,7 @@ const commands = new Set([
   'folder',
   'folders',
   'remove',
+  'embed',
   'files',
   'list',
   'search',

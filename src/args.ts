@@ -48,6 +48,7 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   create <name> | join             Create a vault or paste a private invite on stdin
   vaults | use <vault-id>          List or switch vaults
   files | search <query>           Browse files or find passages with citations
+  graph [--output path]            Open a map of your files, connected by meaning
   read <source-id> [--output path] Read text or export an original to a new file
   add <file-or-folder> [--preview] Import documents or preview the file list
   sync [folder] [--off]            Keep a folder in step with a vault, both ways
@@ -134,6 +135,7 @@ export function parse(argv: string[]) {
     serve: [],
     sync: ['vault', 'off', 'grow', 'allow-deletes', 'auto-update'],
     update: [],
+    graph: ['vault', 'output'],
     'model fetch': [],
     'model status': [],
     'skill install': [],
@@ -188,6 +190,7 @@ export function parse(argv: string[]) {
     if (p[0].length > 10000) throw new Failure('USAGE', 'Limit queries to 10,000 characters.')
     req.query = p[0]
   }
+  if (command === 'graph' && v.output) req.output = path.resolve(v.output)
   if (command === 'read') {
     req.sourceId = p[0]
     if (v.output) req.output = path.resolve(v.output)
