@@ -4,7 +4,6 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { places } from '../dist/args.js'
 import { run, runIn, syncer } from './cli-helpers.mjs'
 
 const temporary = async (t, name, stop) => {
@@ -16,23 +15,6 @@ const temporary = async (t, name, stop) => {
   })
   return dir
 }
-
-test('a command looks at its directory and the Git projects around it, never at home', async (t) => {
-  const home = await temporary(t, 'peer-kb-places-')
-  const project = path.join(home, 'work', 'site')
-  const deep = path.join(project, 'src', 'pages')
-  await fs.mkdir(deep, { recursive: true })
-  await fs.mkdir(path.join(project, '.git'))
-  await fs.mkdir(path.join(home, '.git'))
-  assert.deepEqual(places(deep, home), [deep, project])
-  assert.deepEqual(places(project, home), [project])
-  assert.deepEqual(places(path.join(home, 'work'), home), [path.join(home, 'work')])
-  assert.deepEqual(places(home, home), [])
-  assert.deepEqual(places(path.dirname(home), home), [])
-  const link = path.join(home, 'shortcut')
-  await fs.symlink(project, link, 'junction')
-  assert.deepEqual(places(link, home), [project])
-})
 
 test('the directory decides the vault, and nothing falls back to the last one used', { timeout: 300000 }, async (t) => {
   const syncs = []

@@ -89,6 +89,6 @@ Existing QVAC Workbench projects appear as vaults. To pair another device with y
 
 ## Build and release
 
-From a checkout, run `npm ci`, `npm test` and `npm run test:peers`. `npm pack` builds the CLI and site and produces the installable tarball. For a standalone site, run `node site/build.mjs --public-dir <output>`. Pushes to `main` publish it to GitHub Pages.
+From a checkout, run `npm ci` and `npm test`. CI runs only these quick tests. Before a release, also run `npm run test:peers`, which uses real vaults and the search model. `npm pack` builds the CLI and site and produces the installable tarball. For a standalone site, run `node site/build.mjs --public-dir <output>`. Pushes to `main` publish it to GitHub Pages.
 
 A GitHub release tagged `v<package version>` tests and attaches the package. Publishing that archive to npm also requires package ownership, a configured trusted publisher and the repository variable `PUBLISH_TO_NPM=true`. Downloaded model weights retain their own license terms. [Release workflow](https://github.com/ihor-v-d/peer-kb/blob/main/.github/workflows/release.yml)

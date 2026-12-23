@@ -1,38 +1,21 @@
 name: Test
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  native:
+  quick:
     strategy:
-      fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2022]
-        node: ['22']
-        include:
-          - os: windows-2022
-            node: '24'
-          - os: windows-2022
-            node: '26'
+        os: [ubuntu-24.04, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: ${{ matrix.node }}
-      - run: npm ci
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Tests with real vaults need the native peer and the search model. Run npm run test:peers before a release.
       - run: npm test
-      - name: Keep a folder in step between two peers
-        run: node --test test/sync.e2e.mjs
-      - name: Update a running sync from the latest release
-        run: node --test test/update.e2e.mjs
-      - name: Exercise the terminal in a PTY
-        if: runner.os != 'Windows'
-        run: python3 test/terminal-pty.py
-      - run: npm pack
-      - name: Install the package as a consumer
-        shell: bash
-        run: |
-          version=$(node -p "require('./package.json').version")
-          npm install --global "./peer-kb-$version.tgz"
-      - name: Create an isolated vault from the installed executable
-        run: peer-kb create Guide --profile "${{ runner.temp }}/peer-kb-smoke" --json
