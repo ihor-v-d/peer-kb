@@ -10,6 +10,13 @@ export type Reply = {
   result?: unknown
   error?: { code: string; message: string }
 }
+export type Person = { name: string; devices: string[]; online: boolean; seenAt: number | null }
+export type Peers = {
+  network: string
+  connected: string[]
+  mirrors: number
+  vaults: { vaultId: string; name: string; folder: string | null; files: number; mirrored: boolean; people: Person[] }[]
+}
 export const problem = (e: unknown) => {
   const err = e as Error & { code?: string }
   return { code: err.code || 'NATIVE_ERROR', message: err.message }
@@ -239,6 +246,7 @@ const commands = new Set([
   'list',
   'search',
   'status',
+  'peers',
   'model status',
   'model fetch'
 ])

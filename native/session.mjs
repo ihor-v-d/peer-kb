@@ -27,6 +27,7 @@ export function session(host, root, existed) {
   const { engine, harness } = host
   const prefs = path.join(root, 'profile.json')
   let state = fs.existsSync(prefs) ? JSON.parse(fs.readFileSync(prefs, 'utf8')) : {}
+  const online = new Map()
   const save = () => {
     fs.writeFileSync(prefs + '.tmp', JSON.stringify(state), { mode: 0o600 })
     fs.renameSync(prefs + '.tmp', prefs)
@@ -131,6 +132,63 @@ export function session(host, root, existed) {
       })),
       selected: rows.some((p) => p.projectId === state.projectId) ? state.projectId : null,
       pending
+    }
+  }
+  const meshOf = (id) => host.core._meshes.get(id)?.mesh
+  // The engine's helper servers keep encrypted copies, so people can catch up while this computer is off.
+  const mirrored = (mesh, people) => {
+    const core = mesh?.blobs.core
+    return !!core?.length &&
+      core.peers.some((p) => p.remoteContiguousLength >= core.length && !people.includes(hex(p.remotePublicKey)))
+  }
+  // People other than you in each vault, and which of their computers are connected right now.
+  async function peers(project) {
+    const [network, mesh, { id: own }] = await Promise.all([
+      first(engine.networkWatch({})),
+      first(engine.meshStatusWatch({})),
+      engine.deviceInfo({})
+    ])
+    const connected = host.core.peerDeviceIds
+    const now = Date.now()
+    const came = connected.some((id) => !online.has(id))
+    const left = [...online.keys()].filter((id) => !connected.includes(id))
+    if (came || left.length) {
+      state.seen = { ...state.seen, ...Object.fromEntries(online), ...Object.fromEntries(connected.map((id) => [id, now])) }
+      for (const id of left) online.delete(id)
+    }
+    for (const id of connected) online.set(id, now)
+    if (came || left.length) save()
+    const rows = (await projects()).filter((p) => !project || p.projectId === project)
+    return {
+      network: network.state,
+      connected,
+      mirrors: mesh.blindPeersConnected || 0,
+      vaults: await Promise.all(rows.map(async (p) => {
+        const [people, { devices }, base] = await Promise.all([
+          members(p.workspaceId),
+          engine.listDevices({ meshId: p.workspaceId }),
+          engine.listKnowledgeBase({ meshId: p.projectId })
+        ])
+        return {
+          vaultId: p.projectId,
+          name: p.name,
+          folder: state.folders?.[p.projectId] || null,
+          files: liveEntries(base.entries).length,
+          mirrored: mirrored(meshOf(p.projectId), connected),
+          people: people.filter((m) => !m.self).map((m) => {
+            const ids = (devices || [])
+              .filter((d) => !d.revoked && !b4a.equals(d.id, own) && hex(d.memberId) === m.memberId)
+              .map((d) => hex(d.id))
+            const seen = ids.map((id) => online.get(id) ?? state.seen?.[id]).filter(Boolean)
+            return {
+              name: m.name.replace(/^pee[rk]-kb · /, '').replace(/\.local$/, ''),
+              devices: ids,
+              online: ids.some((id) => connected.includes(id)),
+              seenAt: seen.length ? Math.max(...seen) : null
+            }
+          })
+        }
+      }))
     }
   }
   return async function run(args) {
@@ -358,10 +416,26 @@ export function session(host, root, existed) {
         const p = await context(args, false)
         const cache = (await engine.listLocalFiles({ meshId: p.projectId })).files || []
         const { entries, usedBytes, capBytes } = await ctx()
-        const documents = entries.map((e) => asDocument(e, cache))
+        const documents = entries.map((e) => ({
+          ...asDocument(e, cache),
+          ...(host.stores.retired(meshOf(p.projectId), e.knowledge.blobId) && { resend: true })
+        }))
         if (args.command === 'files')
           return { vaultId: p.projectId, name: p.name, usedBytes, capBytes, documents }
         return { ...p, usedBytes, capBytes, documents }
+      }
+      case 'peers':
+        return peers(args.project)
+      case 'check': {
+        const { connected, vaults: all } = await peers()
+        let repaired = false
+        for (const { vaultId, folder } of all) {
+          const mesh = meshOf(vaultId)
+          if (!folder || !mesh?.blobs.core.writable || !(await host.stores.stuck(mesh))) continue
+          host.stores.retire(mesh)
+          repaired = true
+        }
+        return { connected, repaired, others: all.flatMap((v) => v.people.flatMap((p) => p.devices)) }
       }
       case 'status': {
         const network = await first(engine.networkWatch({}))
@@ -369,7 +443,8 @@ export function session(host, root, existed) {
           network: network.state,
           connectedPeers: network.peerCount,
           selected: state.projectId || null,
-          embeddingModel: MODEL
+          embeddingModel: MODEL,
+          vaults: (await peers(args.project)).vaults
         }
         if (!args.project && (args.from || !state.projectId)) return summary
         const { projectId, entries } = await ctx()

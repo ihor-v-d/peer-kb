@@ -4,16 +4,19 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { Failure, inside, type Request } from './args.js'
+import type { Peers, Person } from './exchange.js'
 
 type Send = (req: Request) => Promise<unknown>
 type Report = (event: SyncEvent) => void
 export type SyncEvent = {
   vault: string
-  event: 'waiting' | 'linked' | 'sent' | 'received' | 'removed' | 'conflict' | 'problem' | 'ready' | 'update'
+  event:
+    | 'waiting' | 'linked' | 'online' | 'offline' | 'downloading' | 'sent' | 'received' | 'removed' | 'conflict'
+    | 'problem' | 'ready' | 'update'
   name?: string
   detail?: string
 }
-type Doc = { sourceId: string; name: string; bytes: number; createdAt: number }
+type Doc = { sourceId: string; name: string; bytes: number; createdAt: number; resend?: boolean }
 type Local = { name: string; file: string; bytes: number; modified: number; blocked?: string }
 type Known = { name: string; id: string; digest: string; bytes: number; modified: number }
 export type Timing = { settle: number; conflict: number; retry: number; wait: number }
@@ -101,6 +104,8 @@ export class FolderSync {
   private active = 0
   private settling = false
   private waiting = false
+  private wanted = 0
+  private misses = 0
 
   constructor(
     root: string,
@@ -232,8 +237,10 @@ export class FolderSync {
   }
   private async fetch(doc: Doc) {
     const retry = this.retries.get(doc.sourceId)
-    if (retry && retry.at > Date.now()) {
+    // Two silent files in a row mean that nobody who has them is reachable. The next pass tries others.
+    if ((retry && retry.at > Date.now()) || this.misses > 1) {
       this.waiting = true
+      this.wanted++
       return null
     }
     const dir = path.join(this.vault.folder, privateDir, 'incoming')
@@ -242,6 +249,7 @@ export class FolderSync {
     try {
       await this.ask('read', { sourceId: doc.sourceId, output, waitMs: this.timing.wait })
       this.retries.delete(doc.sourceId)
+      this.misses = 0
       return output
     } catch (e) {
       const { code } = e as Failure
@@ -249,6 +257,8 @@ export class FolderSync {
       const delay = Math.min(retry ? retry.delay * 2 : this.timing.retry, 60000)
       this.retries.set(doc.sourceId, { at: Date.now() + delay, delay })
       this.waiting = true
+      this.wanted++
+      this.misses++
       return null
     }
   }
@@ -374,6 +384,7 @@ export class FolderSync {
     }
     if (!edited) {
       if (known!.id !== doc.sourceId) await this.receive(key, doc, local)
+      else if (doc.resend) await this.upload(key, local, known!.id)
       return
     }
     if (known?.id === doc.sourceId) return this.upload(key, local, known.id)
@@ -399,6 +410,8 @@ export class FolderSync {
     this.active = 0
     this.settling = false
     this.waiting = false
+    this.wanted = 0
+    this.misses = 0
     this.problems.clear()
     await this.load()
     const { documents } = await this.ask<{ documents: Doc[] }>('files')
@@ -443,8 +456,58 @@ export class FolderSync {
     }
     for (const name of this.reported.keys()) if (!this.problems.has(name)) this.reported.delete(name)
     await this.save(true)
-    return { active: this.active, settling: this.settling, waiting: this.waiting, files: this.known.size }
+    return {
+      active: this.active, settling: this.settling, waiting: this.waiting, wanted: this.wanted, files: this.known.size
+    }
   }
+}
+
+const clock = (ms: number) => {
+  const day = new Date(ms).toLocaleDateString()
+  const time = new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return day === new Date().toLocaleDateString() ? time : day + ' ' + time
+}
+export const lastOnline = (person: Person) => (person.seenAt ? 'last online ' + clock(person.seenAt) : 'not seen yet')
+
+// Say who is there when it changes, so a quiet window does not look like a broken one.
+export class Presence {
+  private told = new Map<string, boolean>()
+  constructor(private report: Report, private started = Date.now()) {}
+  update({ vaults }: Peers, now = Date.now()) {
+    for (const { vaultId, name, folder, people } of vaults) {
+      if (!folder) continue
+      for (const person of people) {
+        const key = vaultId + person.devices.join()
+        if (!person.devices.length || this.told.get(key) === person.online) continue
+        // Connecting takes a moment at the start and after the network changes.
+        if (!person.online && now - Math.max(this.started, person.seenAt ?? 0) < 20000) continue
+        this.told.set(key, person.online)
+        if (person.online) this.report({ vault: name, event: 'online', name: person.name })
+        else
+          this.report({
+            vault: name, event: 'offline', name: person.name,
+            detail: lastOnline(person) + '. They get your changes when they are back'
+          })
+      }
+    }
+  }
+}
+
+export async function syncing(root: string) {
+  const LockFile = createRequire(import.meta.url)('fs-native-lock') as new (file: string) => {
+    lock(): Promise<void>
+    unlock(): Promise<void>
+  }
+  if (!(await stat(path.join(root, 'sync')))) return false
+  const lock = new LockFile(path.join(root, 'sync', 'sync.lock'))
+  try {
+    await lock.lock()
+  } catch (e) {
+    if (!(e as Error).message.startsWith('ELOCKED')) throw e
+    return true
+  }
+  await lock.unlock()
+  return false
 }
 
 export async function forget(root: string, vaultId: string) {
@@ -514,7 +577,9 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
     report({ vault: 'peer-kb', event: 'ready', detail: 'The sync that is already running now includes this folder' })
     return
   }
-  const running = new Map<string, { sync: FolderSync; watcher?: { close(): void }; settled: boolean }>()
+  type Running = { sync: FolderSync; watcher?: { close(): void }; settled: boolean; wanted: number; toldAt: number }
+  const running = new Map<string, Running>()
+  const presence = new Presence(report)
   let wake = () => {}
   let changed = false
   const nudge = () => {
@@ -532,6 +597,13 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
       changed = false
       let delay = 5000
       try {
+        // Knowing who is there must never stop the files.
+        await send({ command: 'peers', limit: 5 }).then(
+          (peers) => presence.update(peers as Peers),
+          (e: Failure) => {
+            if (e.code === 'CONNECTION_LOST' || e.code === 'WORKER_EXIT') throw e
+          }
+        )
         const { folders } = (await send({ command: 'folders', limit: 5 })) as { folders: Folder[] }
         if (!folders.length)
           throw new Failure('NO_FOLDER', 'Choose a folder first: peer-kb sync <folder> --vault <id>')
@@ -550,7 +622,7 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
           let entry = running.get(vaultId)
           try {
             if (!entry) {
-              entry = { sync: new FolderSync(root, { vaultId, name, folder }, send, report, req), settled: false }
+              entry = { sync: new FolderSync(root, { vaultId, name, folder }, send, report, req), settled: false, wanted: 0, toldAt: 0 }
               running.set(vaultId, entry)
             }
             if (!entry.watcher) {
@@ -566,7 +638,15 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
               entry.watcher = watcher
             }
             entry.sync.vault.name = name
-            const { active, settling, waiting, files } = await entry.sync.pass()
+            const { active, settling, waiting, wanted, files } = await entry.sync.pass()
+            if (wanted && wanted !== entry.wanted && Date.now() - entry.toldAt > 20000) {
+              entry.toldAt = Date.now()
+              report({
+                vault: name, event: 'downloading',
+                detail: wanted + (wanted === 1 ? ' file is' : ' files are') + ' not here yet. Trying again until they arrive'
+              })
+            }
+            entry.wanted = wanted
             if (settling) delay = Math.min(delay, 1600)
             const settled = !active && !settling && !waiting
             if (settled && !entry.settled)

@@ -3,12 +3,14 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 import { randomBytes } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { createServer, createConnection, type Socket } from 'node:net'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { setTimeout as pause } from 'node:timers/promises'
 import { Failure, type Request } from './args.js'
+import { addresses, Watchdog } from './watchdog.js'
 import {
   callRemote,
   handleRemote,
@@ -145,6 +147,59 @@ export class Worker {
   }
 }
 
+// One owner keeps its lock and its clients while the native peer behind it is replaced.
+class Peer {
+  private worker!: Worker
+  private fail!: (e: Error) => void
+  readonly closed: Promise<never>
+  constructor(private root: string) {
+    this.closed = new Promise((_, reject) => (this.fail = reject))
+    this.closed.catch(() => {})
+    this.start()
+  }
+  private start() {
+    const worker = new Worker(this.root)
+    this.worker = worker
+    void worker.closed.then(() => {
+      if (this.worker === worker && !this.renewing)
+        this.fail(new Failure('WORKER_EXIT', 'The native peer stopped. Restart serve to reconnect.'))
+    })
+  }
+  private renewing = false
+  get ready() {
+    return this.worker.ready
+  }
+  request(req: Request, transfer?: Transfer) {
+    return this.worker.request(req, transfer)
+  }
+  close() {
+    return this.worker.close()
+  }
+  async renew() {
+    this.renewing = true
+    try {
+      await this.worker.close().catch(() => {})
+      for (let attempt = 1; ; attempt++) {
+        this.start()
+        try {
+          return await this.ready
+        } catch (e) {
+          await this.worker.close().catch(() => {})
+          if (attempt === 3) {
+            this.fail(e as Error)
+            throw e
+          }
+          await pause(2000)
+        }
+      }
+    } finally {
+      this.renewing = false
+    }
+  }
+}
+export const reconnects = new EventEmitter()
+type Check = { connected: string[]; others: string[]; repaired: boolean }
+
 type Endpoint = { address: string; token: string; protocol?: number }
 const version = 4
 const upgrade = () =>
@@ -186,7 +241,7 @@ type Interaction = (dispatch: Dispatch, signal: AbortSignal) => Promise<void>
 const owners = new Map<string, Dispatch>()
 async function serve(
   root: string,
-  worker: Worker,
+  worker: Peer,
   json: boolean,
   interact?: Interaction,
   signal?: AbortSignal
@@ -208,6 +263,27 @@ async function serve(
     )
     return result
   }
+  const dog = new Watchdog()
+  let checking = false
+  const guard = setInterval(async () => {
+    if (checking) return
+    checking = true
+    try {
+      const { connected, others, repaired } = (await dispatch({ command: 'check', limit: 5 })) as Check
+      const silent = dog.check(Date.now(), addresses(), connected, others)
+      const reason = repaired ? 'Older data could not reach everyone, so your files are sent again' : silent
+      if (reason) {
+        reconnects.emit('reconnect', reason)
+        const renewed = queued.then(() => worker.renew())
+        queued = renewed.catch(() => {})
+        await renewed
+      }
+    } catch {
+      // A worker that cannot come back ends this peer through its closed promise.
+    } finally {
+      checking = false
+    }
+  }, 10000)
   const processClient = async (socket: Socket) => {
     const wire = new Wire(socket)
     try {
@@ -260,12 +336,11 @@ async function serve(
       ui = interact?.(dispatch, uiController.signal)
       await Promise.race([
         ui ? Promise.race([ui, stopped]) : stopped,
-        worker.closed.then(() => {
-          throw new Failure('WORKER_EXIT', 'The native peer stopped. Restart serve to reconnect.')
-        })
+        worker.closed
       ])
     }
   } finally {
+    clearInterval(guard)
     uiController.abort()
     owners.delete(root)
     signal?.removeEventListener('abort', stop)
@@ -365,9 +440,9 @@ export async function execute(
     await lock.unlock()
     return
   }
-  let worker: Worker | undefined
+  let worker: Peer | undefined
   try {
-    worker = new Worker(root)
+    worker = new Peer(root)
     await worker.ready
     if (req.command === 'serve' || interact) return await serve(root, worker, json, interact, signal)
     return await worker.request(req.command === 'add' && !req.preview ? { ...req, settleIndex: true } : req)

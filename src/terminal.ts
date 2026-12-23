@@ -37,6 +37,7 @@ function afterInputDrains(ready: () => void) {
 
 export class Terminal {
   context = ''
+  status = ''
   private key?: (s: Stroke) => void
   private redraw?: () => void
   private cancel?: (e: Error) => void
@@ -81,7 +82,7 @@ export class Terminal {
     const clip = (s: string) => Array.from(flat(s)).slice(0, this.width).join('')
     const color = (s: string, n: string) => (process.env.NO_COLOR ? s : '\x1b[' + n + 'm' + s + '\x1b[0m')
     const content = [
-      color(clip('peer-kb' + (this.context ? '  /  ' + this.context : '')), '38;5;183;1'),
+      color(clip('peer-kb' + (this.context ? '  /  ' + this.context : '') + (this.status ? '   ' + this.status : '')), '38;5;183;1'),
       '',
       color(clip(title), '1'),
       '',
@@ -90,6 +91,11 @@ export class Terminal {
       color(clip(hint), '90')
     ]
     process.stdout.write('\x1b[H\x1b[J' + content.map((s) => ' ' + s).join('\r\n'), written)
+  }
+  live(status: string) {
+    if (status === this.status) return
+    this.status = status
+    this.redraw?.()
   }
   busy(title: string) {
     this.draw(title, [], 'Ctrl+C  Quit')

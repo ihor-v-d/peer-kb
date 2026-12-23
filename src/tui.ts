@@ -4,7 +4,9 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Failure, parse, type Request } from './args.js'
+import type { Peers } from './exchange.js'
 import { invitation } from './invite.js'
+import { lastOnline } from './sync.js'
 import { Archive, snapshot, saveSnapshot, type Snapshot } from './msgvault.js'
 import { Terminal, Navigation, type Row } from './terminal.js'
 
@@ -35,6 +37,7 @@ const actions = [
   ['files', 'Browse files'],
   ['search', 'Find a passage'],
   ['add', 'Add a file or folder'],
+  ['people', 'See who is online'],
   ['share', 'Invite or approve a peer'],
   ['switch', 'Choose a vault'],
   ['create', 'Create a vault'],
@@ -240,6 +243,25 @@ export async function browser(
   }
   let palette = false
   let located = !from
+  let open: string | undefined
+  let asking = false
+  const people = async () => {
+    const { vaults } = await request<Peers>({ command: 'peers', project: open, limit: 5 })
+    return vaults[0]?.people ?? []
+  }
+  const pulse = setInterval(async () => {
+    if (asking || !open) return
+    asking = true
+    try {
+      const all = await people()
+      const live = all.filter((p) => p.online).length
+      ui.live(all.length ? (live ? '● ' + live + ' of ' + all.length + ' online' : '○ nobody else online') : '')
+    } catch {
+      ui.live('')
+    } finally {
+      asking = false
+    }
+  }, 3000)
   try {
     for (;;) {
       try {
@@ -251,6 +273,8 @@ export async function browser(
         const info = await cmd<Vaults>('vaults')
         const current = info.vaults.find((v) => v.vaultId === info.selected)
         ui.context = current?.name || ''
+        if (open !== current?.vaultId) ui.live('')
+        open = current?.vaultId
         let docs: Doc[] = [],
           rows: Row[] = []
         if (current) {
@@ -356,7 +380,24 @@ export async function browser(
         }
         if (!current) continue
         const vault = current.vaultId
-        if (action === 'add') {
+        if (action === 'people') {
+          for (;;) {
+            const all = await people()
+            const lines = all.map((p) => (p.online ? '●  ' + p.name + '   online' : '○  ' + p.name + '   ' + lastOnline(p)))
+            try {
+              await ui.view(
+                'Who is here',
+                (lines.join('\n') || 'Nobody else has joined this vault yet.') +
+                  '\n\nChanges travel by themselves while sync runs on both computers.',
+                undefined,
+                3000
+              )
+              break
+            } catch (e) {
+              if (!(e instanceof Navigation) || e.where !== 'refresh') throw e
+            }
+          }
+        } else if (action === 'add') {
           const file = droppedPath(await ui.ask('Path to the file or folder to add'))
           await addSelection(current, file)
         } else if (action === 'import msgvault') await history(current)
@@ -448,6 +489,7 @@ export async function browser(
       }
     }
   } finally {
+    clearInterval(pulse)
     ui.close()
   }
 }

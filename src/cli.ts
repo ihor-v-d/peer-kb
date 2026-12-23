@@ -4,7 +4,8 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { parse, places, help, Failure } from './args.js'
-import { execute } from './connection.js'
+import { execute, reconnects } from './connection.js'
+import type { Peers } from './exchange.js'
 import { invitation } from './invite.js'
 import type { SyncEvent } from './sync.js'
 
@@ -164,10 +165,32 @@ try {
         await forget(root, off.vaultId)
         result = off
       } else {
+        reconnects.on('reconnect', (reason: string) =>
+          print({ vault: 'peer-kb', event: 'online', detail: reason + '. Connecting again' })
+        )
         if (req.folder) req.folder = await chooseFolder(req.folder)
         await execute(root, req, json, (dispatch, signal) =>
           runSync(root, req, dispatch, signal, print)
         )
+      }
+    } else if (req.command === 'status') {
+      const { lastOnline, syncing } = await import('./sync.js')
+      const status = (await execute(root, req, json)) as Peers & Record<string, unknown>
+      const running = await syncing(root)
+      if (json) result = { ...status, syncing: running }
+      else {
+        const lines = status.vaults.flatMap(({ name, folder, files, people, mirrored }) => [
+          name + ' · ' + (people.some((p) => p.online) ? 'live' : people.length ? 'nobody else online' : 'only you so far'),
+          ...people.map((p) => '  ' + (p.online ? '● ' + p.name + ' · online' : '○ ' + p.name + ' · ' + lastOnline(p))),
+          '  ' + files + (files === 1 ? ' file' : ' files') + (folder ? ' · ' + folder : ''),
+          ...(mirrored ? ['  ✓ An encrypted copy of your files waits for people who are offline'] : []),
+          ''
+        ])
+        if (status.network !== 'online') lines.push('This computer has no connection to the peer network.')
+        lines.push(
+          running ? 'Sync is running. Changes travel by themselves.' : 'Sync is not running. Start it with: peer-kb sync --auto-update'
+        )
+        process.stdout.write(lines.join('\n') + '\n')
       }
     } else result = await execute(root, req, json)
     if (result !== undefined) {

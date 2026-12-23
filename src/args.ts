@@ -55,7 +55,7 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   sync [folder] [--off]            Keep a folder in step with a vault, both ways
   allow-add [--off]                Allow or disable agent imports in this vault
   share | approve <member-code>    Invite a peer or approve their access
-  status | serve                  Check sync or keep this peer online
+  status | serve                  See who is online, or keep this peer online
   update                          Install the latest release
   pair                            Pair your own Workbench device with a fresh profile
   model status | model fetch      Inspect or download the local search model
