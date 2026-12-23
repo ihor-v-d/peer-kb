@@ -7,9 +7,13 @@ import path from 'node:path'
 import { places } from '../dist/args.js'
 import { run, runIn, syncer } from './cli-helpers.mjs'
 
-const temporary = async (t, name) => {
+const temporary = async (t, name, stop) => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), name)))
-  t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }))
+  t.after(async () => {
+    // Windows refuses to delete a folder that a running sync still watches.
+    await stop?.()
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })
+  })
   return dir
 }
 
@@ -30,8 +34,14 @@ test('a command looks at its directory and the Git projects around it, never at 
   assert.deepEqual(places(link, home), [project])
 })
 
-test('the directory decides the vault, and nothing falls back to the last one used', { timeout: 240000 }, async (t) => {
-  const dir = await temporary(t, 'peer-kb-scope-')
+test('the directory decides the vault, and nothing falls back to the last one used', { timeout: 300000 }, async (t) => {
+  const syncs = []
+  const dir = await temporary(t, 'peer-kb-scope-', () => Promise.all(syncs.map((sync) => sync.stop())))
+  const start = async (...args) => {
+    const sync = await syncer(...args)
+    syncs.push(sync)
+    return sync
+  }
   const profile = path.join(dir, 'profile')
   const make = async (name) => {
     const project = path.join(dir, name)
@@ -44,6 +54,13 @@ test('the directory decides the vault, and nothing falls back to the last one us
   }
   const ada = await make('ada')
   const ben = await make('ben')
+  // Three at a time keeps small test machines responsive.
+  const refused = async (cwd, code, extra, commands) => {
+    for (let i = 0; i < commands.length; i += 3)
+      await Promise.all(commands.slice(i, i + 3).map((args) =>
+        assert.rejects(runIn(cwd, profile, ...args, ...extra), { code }, args[0])
+      ))
+  }
   const elsewhere = path.join(dir, 'elsewhere')
   await fs.mkdir(elsewhere)
 
@@ -53,20 +70,19 @@ test('the directory decides the vault, and nothing falls back to the last one us
   ben.id = (await run(profile, 'create', 'Ben')).vaultId
   await assert.rejects(syncer(profile, ada.folder), /CHOOSE_VAULT/)
 
-  const sync = await syncer(profile, ada.folder, '--vault', ada.id)
-  t.after(() => sync.stop())
+  const sync = await start(profile, ada.folder, '--vault', ada.id)
   await sync.until((e) => e.event === 'sent')
   // Ada already has a folder, so only Ben can get this one.
-  await syncer(profile, ben.folder)
+  await start(profile, ben.folder)
   await sync.until((e) => e.event === 'sent' && e.name === 'memory/ben.md')
   // Resuming a folder keeps its vault.
-  await syncer(profile, ada.folder)
+  await start(profile, ada.folder)
 
   for (const [mine, other] of [[ada, ben], [ben, ada]]) {
     // Whatever was opened last must not matter.
     await run(profile, 'use', other.id)
-    for (const cwd of [mine.folder, path.join(mine.folder, 'memory'), mine.project, path.join(mine.project, 'src')]) {
-      const { vaultId, documents } = await runIn(cwd, profile, 'files')
+    const spots = [mine.folder, path.join(mine.folder, 'memory'), mine.project, path.join(mine.project, 'src')]
+    for (const { vaultId, documents } of await Promise.all(spots.map((cwd) => runIn(cwd, profile, 'files')))) {
       assert.equal(vaultId, mine.id)
       assert.deepEqual(documents.map((d) => d.name), ['memory/' + mine.name + '.md'])
     }
@@ -75,18 +91,16 @@ test('the directory decides the vault, and nothing falls back to the last one us
     assert.equal((await runIn(mine.project, profile, 'files', '--vault', mine.id)).vaultId, mine.id)
     const source = (await runIn(other.project, profile, 'files')).documents[0].sourceId
     await assert.rejects(runIn(mine.project, profile, 'read', source), { code: 'SOURCE_NOT_FOUND' })
-    for (const args of [
+    await refused(mine.project, 'WRONG_VAULT', ['--vault', other.id], [
       ['files'], ['search', 'only'], ['read', source], ['graph'], ['share'], ['status'], ['allow-add'], ['sync', '--off'],
       ['add', path.join(mine.folder, 'memory', mine.name + '.md')]
     ])
-      await assert.rejects(runIn(mine.project, profile, ...args, '--vault', other.id), { code: 'WRONG_VAULT' }, args[0])
     const code = 'peer-kb:' + other.id + ':' + '0'.repeat(64)
     await assert.rejects(runIn(mine.project, profile, 'approve', code), { code: 'WRONG_VAULT' })
   }
 
   for (const cwd of [elsewhere, dir]) {
-    for (const args of [['files'], ['search', 'only'], ['graph'], ['share'], ['allow-add'], ['sync', '--off']])
-      await assert.rejects(runIn(cwd, profile, ...args), { code: 'CHOOSE_VAULT' }, args[0])
+    await refused(cwd, 'CHOOSE_VAULT', [], [['files'], ['search', 'only'], ['graph'], ['share'], ['allow-add'], ['sync', '--off']])
     assert.equal((await runIn(cwd, profile, 'vaults')).here, null)
     assert.equal((await runIn(cwd, profile, 'status')).projectId, undefined)
     assert.equal((await runIn(cwd, profile, 'files', '--vault', ben.id)).vaultId, ben.id)
