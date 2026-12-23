@@ -26,10 +26,12 @@ peer-kb create "Team notes"
 peer-kb sync ./team-notes
 ```
 
-A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows their member code and waits until a vault member approves it. Leave the window open. Files move while both people have sync running. After the first time, `peer-kb sync` without a folder continues every folder on this profile.
+A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows their member code and waits until a vault member approves it. Leave the window open while it syncs. After the first time, `peer-kb sync` without a folder continues every folder on this profile.
 
 - **Only that folder is shared.** The vault refuses `add` for files from anywhere else. Links, hidden files, `node_modules` and unfinished downloads stay local.
 - **Separate people, separate vaults.** Create another vault and pass `--vault <id>` with another folder. Folders cannot overlap, and members of one vault cannot see the other. [How commands choose a vault](#several-vaults-on-one-computer)
+- **It runs by itself.** While sync runs, a change reaches everyone who is online within seconds. If the network changes or the computer was asleep, peer-kb connects again on its own.
+- **People can be offline.** The engine's helper servers keep encrypted copies, so others can catch up while your computer is off. Your upload has to finish first. `peer-kb status` shows when it has.
 - **Any file up to 100 MiB.** Images, archives and other files without text are shared but do not appear in search.
 - **Nothing is silently lost.** If two people edit a file before seeing each other's version, both versions stay, one as `name (conflict 1a2b3c).md`. A replaced or remotely deleted file moves to `.peer-kb/trash` inside the folder for 30 days.
 - **Emptied folders are held.** If most files disappear at once, sync leaves the vault alone and says so. Run `peer-kb sync --allow-deletes` to remove them for everyone. To get them back, run `peer-kb sync --off`, then `peer-kb sync <folder>`.
@@ -37,6 +39,24 @@ A guest runs `peer-kb join`, then `peer-kb sync <folder>`. The command shows the
 `peer-kb sync --auto-update` also installs new releases. It checks GitHub at start and every six hours, stops the sync, updates and starts it again. If an update fails, the installed version keeps running and the next try follows an hour later. `peer-kb update` checks once, by hand. Both need the global npm installation from the quick start.
 
 `--grow` lets a full vault raise its limit, which starts at 1 GiB. `peer-kb sync --off --vault <id>` stops sharing changes and keeps the files. Choose a folder outside iCloud Drive, OneDrive and Dropbox, because two sync tools on one folder undo each other's work.
+
+## See who is online
+
+`peer-kb status` lists your vaults, who is connected right now, when the others were last online and whether sync is running. The sync window prints a line when someone comes or goes and when files are still missing. In the peer-kb terminal, the header shows who is online, and `/people` lists everyone.
+
+```text
+Team notes · live
+  ● ben-laptop · online
+  ○ cleo-pc · last online 14:02
+  53 files · /Users/ada/team-notes
+  ✓ An encrypted copy of your files waits for people who are offline
+
+Sync is running. Changes travel by themselves.
+```
+
+## Which servers are involved
+
+peer-kb has no server of its own and needs no account. It uses the QVAC engine's public network. Computers find each other there and connect directly when their networks allow it. When they do not, for example on many mobile hotspots, an encrypted relay can carry the connection. Helper servers also store encrypted copies of each vault's records and files. They do not get the vault's key, so they cannot read them, but they can see that data exists and when it is transferred.
 
 ## Several vaults on one computer
 
