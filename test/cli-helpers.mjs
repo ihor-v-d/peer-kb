@@ -57,7 +57,7 @@ export async function owner(profile) {
   }
 }
 export async function syncer(profile, folder, ...args) {
-  const job = spawn(process.execPath, [cli, '--profile', profile, 'sync', ...(folder ? [folder] : []), ...args, '--json'], {
+  const job = spawn(process.execPath, [cli, '--profile', profile, 'sync', ...(folder ? [folder, '--foreground'] : []), ...args, '--json'], {
     stdio: ['ignore', 'pipe', 'pipe']
   })
   const events = []

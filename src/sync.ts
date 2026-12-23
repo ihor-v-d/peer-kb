@@ -448,7 +448,7 @@ export class FolderSync {
         if (code === 'FILE_CHANGED' || code === 'ENOENT') this.settling = true
         else {
           if (code === 'VAULT_CAPACITY' || code === 'KNOWLEDGE_CAP_REACHED')
-            this.problem(name, 'The vault is full. Restart with peer-kb sync --grow to raise its limit')
+            this.problem(name, 'The vault is full. Run peer-kb sync --grow to raise its limit')
           else this.problem(name, message)
           if (++failures > 20) break
         }
@@ -512,11 +512,21 @@ export async function syncing(root: string) {
 
 export async function forget(root: string, vaultId: string) {
   await fs.rm(path.join(root, 'sync', vaultId + '.json'), { force: true })
+  if ((await saved(expected(root)))?.vaultId === vaultId) await fs.rm(expected(root), { force: true })
 }
 
 type Pending = { vaultId: string; memberCode: string | null }
-// A guest has to stay online to receive the approval, so wait here instead of asking them to retry.
-async function link(req: Request, send: Send, signal: AbortSignal, report: Report) {
+const orders = (root: string) => path.join(root, 'sync', 'orders')
+const expected = (root: string) => path.join(root, 'sync', 'expected')
+async function save(file: string, value: unknown) {
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+  await fs.writeFile(file + '.tmp', JSON.stringify(value), { mode: 0o600 })
+  await fs.rename(file + '.tmp', file)
+}
+const saved = async (file: string) => fs.readFile(file, 'utf8').then(JSON.parse, () => null)
+
+// A guest has to stay online to receive the approval. With a root, the background sync does that waiting.
+export async function link(req: Request, send: Send, signal: AbortSignal, report: Report, root?: string) {
   let project = req.project
   let shown: string | null = null
   let unnamed = 0
@@ -552,8 +562,12 @@ async function link(req: Request, send: Send, signal: AbortSignal, report: Repor
       shown = wait.memberCode
       report({
         vault: wait.vaultId.slice(0, 10), event: 'waiting',
-        detail: 'Send this member code to the person who invited you and keep this window open: ' + shown
+        detail: 'Send this member code to the person who invited you' + (root ? ': ' : ' and keep this window open: ') + shown
       })
+      if (root) {
+        await save(expected(root), { vaultId: wait.vaultId, folder: req.folder })
+        return
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 2000))
   }
@@ -570,16 +584,23 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
   await fs.mkdir(path.join(root, 'sync'), { recursive: true, mode: 0o700 })
   const lock = new LockFile(path.join(root, 'sync', 'sync.lock'))
   try {
-    await lock.lock()
+    // A status check holds this lock for an instant.
+    await lock.lock().catch(() => new Promise((resolve) => setTimeout(resolve, 600)).then(() => lock.lock()))
   } catch (e) {
     if (!(e as Error).message.startsWith('ELOCKED')) throw e
-    if (!req.folder) throw new Failure('ALREADY_SYNCING', 'peer-kb sync is already running for this profile.')
+    if (req.grow || req.allowDeletes) {
+      await save(orders(root), { grow: req.grow, allowDeletes: req.allowDeletes })
+      report({ vault: 'peer-kb', event: 'ready', detail: 'The running sync does this now' })
+      return
+    }
+    if (!req.folder) throw new Failure('ALREADY_SYNCING', 'Sync already runs for this profile. See it with peer-kb status.')
     report({ vault: 'peer-kb', event: 'ready', detail: 'The sync that is already running now includes this folder' })
     return
   }
   type Running = { sync: FolderSync; watcher?: { close(): void }; settled: boolean; wanted: number; toldAt: number }
   const running = new Map<string, Running>()
   const presence = new Presence(report)
+  const always = !!req.allowDeletes
   let wake = () => {}
   let changed = false
   const nudge = () => {
@@ -604,8 +625,21 @@ export async function runSync(root: string, req: Request, send: Send, signal: Ab
             if (e.code === 'CONNECTION_LOST' || e.code === 'WORKER_EXIT') throw e
           }
         )
+        const order = await saved(orders(root))
+        if (order) await fs.rm(orders(root), { force: true })
+        if (order?.grow) req.grow = true
+        req.allowDeletes = always || !!order?.allowDeletes
+        const guest = await saved(expected(root))
+        if (guest) {
+          const { vaults } = (await send({ command: 'vaults', limit: 5 })) as { vaults: { vaultId: string; name: string }[] }
+          if (vaults.some((v) => v.vaultId === guest.vaultId && v.name)) {
+            await fs.rm(expected(root), { force: true })
+            await link({ ...req, project: guest.vaultId, folder: guest.folder }, send, signal, report)
+          }
+        }
         const { folders } = (await send({ command: 'folders', limit: 5 })) as { folders: Folder[] }
-        if (!folders.length)
+        if (!folders.length && guest) delay = 2000
+        else if (!folders.length)
           throw new Failure('NO_FOLDER', 'Choose a folder first: peer-kb sync <folder> --vault <id>')
         for (const [id, entry] of running)
           if (!folders.some((f) => f.vaultId === id && f.folder === entry.sync.vault.folder)) {

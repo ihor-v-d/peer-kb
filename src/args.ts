@@ -41,6 +41,9 @@ export type Request = {
   allowDeletes?: boolean
   autoUpdate?: boolean
   from?: string
+  foreground?: boolean
+  background?: boolean
+  login?: boolean
 }
 export const help = `peer-kb · A shared vault for your terminal and agents
 
@@ -52,7 +55,8 @@ export const help = `peer-kb · A shared vault for your terminal and agents
   graph [--output path]            Open a map of your files, connected by meaning
   read <source-id> [--output path] Read text or export an original to a new file
   add <file-or-folder> [--preview] Import documents or preview the file list
-  sync [folder] [--off]            Keep a folder in step with a vault, both ways
+  sync [folder] [--off]            Keep a folder in step with a vault, from now on
+  background [--off]               Start sync with this computer, or stop doing so
   allow-add [--off]                Allow or disable agent imports in this vault
   share | approve <member-code>    Invite a peer or approve their access
   status | serve                  See who is online, or keep this peer online
@@ -134,6 +138,9 @@ export function parse(argv: string[]) {
       grow: { type: 'boolean' },
       'allow-deletes': { type: 'boolean' },
       'auto-update': { type: 'boolean' },
+      foreground: { type: 'boolean' },
+      background: { type: 'boolean' },
+      login: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }
@@ -166,7 +173,8 @@ export function parse(argv: string[]) {
     'allow-add': ['workspace', 'project', 'vault', 'off'],
     status: ['project', 'workspace', 'vault'],
     serve: [],
-    sync: ['vault', 'off', 'grow', 'allow-deletes', 'auto-update'],
+    sync: ['vault', 'off', 'grow', 'allow-deletes', 'auto-update', 'foreground', 'background'],
+    background: ['off', 'login'],
     update: [],
     graph: ['vault', 'output'],
     'model fetch': [],
@@ -249,7 +257,14 @@ export function parse(argv: string[]) {
     req.off = !!v.off
     req.grow = !!v.grow
     req.allowDeletes = !!v['allow-deletes']
-    req.autoUpdate = !!v['auto-update'] && !v.off
+    req.background = !!v.background
+    req.autoUpdate = (!!v['auto-update'] || req.background) && !v.off
+    // These ask for one particular run, so they stay in this window.
+    req.foreground = !!(v.foreground || req.grow || req.allowDeletes || req.autoUpdate)
+  }
+  if (command === 'background') {
+    req.off = !!v.off
+    req.login = !!v.login
   }
   if (command === 'invite') req.device = !!v.device
   if (command === 'allow-add') req.off = !!v.off

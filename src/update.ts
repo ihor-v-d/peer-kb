@@ -71,7 +71,7 @@ export async function update(report: Report) {
 export async function autoUpdate(
   args: string[],
   report: Report,
-  { atStart = true, every = 6 * hour, retry = hour } = {}
+  { atStart = true, every = 6 * hour, retry = hour, stopFile = '' } = {}
 ) {
   let job: ReturnType<typeof spawn> | undefined
   let stopping = false
@@ -82,6 +82,8 @@ export async function autoUpdate(
     wake()
   }
   process.on('SIGINT', quit).on('SIGTERM', quit)
+  // Windows has no signal that lets a hidden process close cleanly.
+  const asked = stopFile ? setInterval(() => existsSync(stopFile) && !stopping && quit(), 1000) : undefined
   const attempt = async () => {
     try {
       await update(report)
@@ -99,7 +101,9 @@ export async function autoUpdate(
     let healthy = atStart ? await attempt() : true
     while (!stopping) {
       const current = spawn(process.execPath, [path.join(home, 'bin', 'peer-kb.js'), ...args], {
-        stdio: ['inherit', 'inherit', 'inherit', 'ipc']
+        stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+        // Without a console of its own to share, a hidden parent would make Windows open one.
+        windowsHide: !!stopFile
       })
       job = current
       let code: number | null = null
@@ -127,11 +131,23 @@ export async function autoUpdate(
       const force = setTimeout(() => current.kill('SIGKILL'), 45000)
       await ended
       clearTimeout(force)
-      if (!ready) return code ?? 0
+      if (!ready) {
+        if (!stopFile || stopping) return code ?? 0
+        report('Sync stopped. It starts again in a minute', true)
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 60000)
+          wake = () => {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+        continue
+      }
       healthy = await attempt()
     }
     return 0
   } finally {
+    clearInterval(asked)
     process.off('SIGINT', quit).off('SIGTERM', quit)
   }
 }

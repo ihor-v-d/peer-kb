@@ -444,7 +444,8 @@ export function session(host, root, existed) {
           connectedPeers: network.peerCount,
           selected: state.projectId || null,
           embeddingModel: MODEL,
-          vaults: (await peers(args.project)).vaults
+          vaults: (await peers(args.project)).vaults,
+          pending: (await vaults()).pending
         }
         if (!args.project && (args.from || !state.projectId)) return summary
         const { projectId, entries } = await ctx()

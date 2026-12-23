@@ -133,7 +133,8 @@ try {
         result = made
       })
     } else if (req.command === 'sync') {
-      const { chooseFolder, forget, runSync } = await import('./sync.js')
+      const { chooseFolder, forget, link, runSync, syncing } = await import('./sync.js')
+      const background = await import('./background.js')
       const print = (event: SyncEvent) => {
         const { vault, event: kind, name, detail } = event
         const line = [new Date().toLocaleTimeString(), vault, kind, name, detail].filter(Boolean).join(' · ')
@@ -153,9 +154,11 @@ try {
       }
       if (req.autoUpdate) {
         const { autoUpdate } = await import('./update.js')
-        const rest = process.argv.slice(2).filter((arg) => arg !== '--auto-update')
-        process.exitCode = await autoUpdate(rest, (detail, problem) =>
-          print({ vault: 'peer-kb', event: problem ? 'problem' : 'update', detail })
+        const rest = process.argv.slice(2).filter((arg) => arg !== '--auto-update' && arg !== '--background')
+        process.exitCode = await autoUpdate(
+          rest,
+          (detail, problem) => print({ vault: 'peer-kb', event: problem ? 'problem' : 'update', detail }),
+          { stopFile: req.background ? background.stopFile(root) : '' }
         )
       } else if (req.off) {
         const { project, from, limit } = req
@@ -163,21 +166,53 @@ try {
           vaultId: string
         }
         await forget(root, off.vaultId)
+        const { folders } = (await execute(root, { command: 'folders', limit }, json)) as { folders: unknown[] }
+        if (!folders.length) await background.disable(root)
         result = off
       } else {
         reconnects.on('reconnect', (reason: string) =>
           print({ vault: 'peer-kb', event: 'online', detail: reason + '. Connecting again' })
         )
         if (req.folder) req.folder = await chooseFolder(req.folder)
-        await execute(root, req, json, (dispatch, signal) =>
-          runSync(root, req, dispatch, signal, print)
-        )
+        if (!req.folder || req.foreground || !background.supported)
+          await execute(root, req, json, (dispatch, signal) => runSync(root, req, dispatch, signal, print))
+        else {
+          let stopped = false
+          await execute(root, req, json, async (dispatch, signal) => {
+            await link(req, dispatch, signal, print, root)
+            stopped = signal.aborted
+          })
+          const say = (detail: string) => print({ vault: 'peer-kb', event: 'ready', detail })
+          if (stopped) process.exitCode = 130
+          else if ((await syncing(root)) && !(await background.enabled(root)))
+            say('The sync that is already running now includes this folder. To start it with this computer, run: peer-kb background')
+          else {
+            await background.enable(root)
+            say('Sync runs in the background and starts with this computer. You can close this window')
+            if (await background.elevated())
+              say('This window runs as administrator. Restart the computer once, so that other programs can use peer-kb')
+          }
+        }
+      }
+    } else if (req.command === 'background') {
+      const background = await import('./background.js')
+      if (req.login) background.startHidden(root)
+      else if (req.off) result = { background: false, stopped: await background.disable(root) }
+      else {
+        const { folders } = (await execute(root, { command: 'folders', limit: 5 }, true)) as { folders: unknown[] }
+        if (!folders.length) throw new Failure('NO_FOLDER', 'Choose a folder first: peer-kb sync <folder>')
+        await background.enable(root)
+        result = { background: true }
       }
     } else if (req.command === 'status') {
+      const { enabled } = await import('./background.js')
       const { lastOnline, syncing } = await import('./sync.js')
-      const status = (await execute(root, req, json)) as Peers & Record<string, unknown>
+      const status = (await execute(root, req, json)) as Peers & {
+        pending: { memberCode: string | null }[]
+      }
       const running = await syncing(root)
-      if (json) result = { ...status, syncing: running }
+      const automatic = await enabled(root)
+      if (json) result = { ...status, syncing: running, background: automatic }
       else {
         const lines = status.vaults.flatMap(({ name, folder, files, people, mirrored }) => [
           name + ' · ' + (people.some((p) => p.online) ? 'live' : people.length ? 'nobody else online' : 'only you so far'),
@@ -186,9 +221,20 @@ try {
           ...(mirrored ? ['  ✓ An encrypted copy of your files waits for people who are offline'] : []),
           ''
         ])
+        for (const { memberCode } of status.pending)
+          lines.push(
+            memberCode
+              ? 'Waiting for approval. Send this member code to the person who invited you:\n  ' + memberCode
+              : 'Connecting to the person who invited you.',
+            ''
+          )
         if (status.network !== 'online') lines.push('This computer has no connection to the peer network.')
         lines.push(
-          running ? 'Sync is running. Changes travel by themselves.' : 'Sync is not running. Start it with: peer-kb sync --auto-update'
+          !running
+            ? 'Sync is not running. Start it, now and with this computer: peer-kb background'
+            : automatic
+              ? 'Sync runs in the background and starts with this computer.'
+              : 'Sync is running, but does not start with this computer. To change that: peer-kb background'
         )
         process.stdout.write(lines.join('\n') + '\n')
       }

@@ -49,7 +49,7 @@ export async function openHost(root, options = {}) {
     ...(bootstrap && { bootstrapNodes: [bootstrap] }),
     logger,
     storagePath: path.join(root, 'core'),
-    app: { version: '0.22.0', build: 'peer-kb/0.6.0', channel: 'prod' },
+    app: { version: '0.22.0', build: 'peer-kb/0.7.0', channel: 'prod' },
     device: {
       name: 'peer-kb · ' + os.hostname(),
       capabilityProfile: 'mid',
