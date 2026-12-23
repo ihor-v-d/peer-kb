@@ -14,6 +14,8 @@ function send(packet) {
 }
 function problem(error) {
   const message = String(error.message || error).replace(/(?:peer-kb|qvac):\/\/[^\s]+/gi, '[invite]')
+  if (isCoreError(error, 'BLOB_UNAVAILABLE'))
+    return { code: 'ORIGINAL_UNAVAILABLE', message: 'Nobody online has the content of this file right now.' }
   const named = [
     'KNOWLEDGE_TYPE_UNSUPPORTED',
     'FILE_ID_EXISTS',

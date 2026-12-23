@@ -12,6 +12,7 @@ import { pdfPages } from '@qvac/harness/pdf-pages'
 import { extractOfficeText, closeOfficeWorker } from '@qvac/harness/office'
 
 import { modelCache, MODEL } from './model-cache.mjs'
+import { Stores } from './stores.mjs'
 export { MODEL }
 
 export async function openHost(root, options = {}) {
@@ -42,10 +43,13 @@ export async function openHost(root, options = {}) {
     process.env.PEER_KB_DEBUG || process.env.PEEK_KB_DEBUG
       ? new Logger({ logFile: path.join(root, 'debug.log'), logLevel: 'debug' })
       : null
+  // A private discovery network, for tests and for sites that run their own.
+  const bootstrap = process.env.PEER_KB_BOOTSTRAP
   const core = new Core(() => server, {
+    ...(bootstrap && { bootstrapNodes: [bootstrap] }),
     logger,
     storagePath: path.join(root, 'core'),
-    app: { version: '0.22.0', build: 'peer-kb/0.5.0', channel: 'prod' },
+    app: { version: '0.22.0', build: 'peer-kb/0.6.0', channel: 'prod' },
     device: {
       name: 'peer-kb · ' + os.hostname(),
       capabilityProfile: 'mid',
@@ -54,6 +58,8 @@ export async function openHost(root, options = {}) {
     },
     ...options
   })
+  const stores = new Stores(root)
+  stores.use(core)
   const engine = new Client(() => client)
   let unregister
   async function close() {
@@ -83,7 +89,7 @@ export async function openHost(root, options = {}) {
         }
       }
     )
-    return { engine, harness, core, close, modelsDir, root }
+    return { engine, harness, core, stores, close, modelsDir, root }
   } catch (error) {
     await close().catch(() => {})
     throw error
